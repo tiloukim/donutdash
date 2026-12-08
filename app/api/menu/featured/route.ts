@@ -28,6 +28,7 @@ export async function GET() {
     .select('id, name, price, image_url, category, shop_id')
     .in('shop_id', shops.map(s => s.id))
     .eq('is_available', true)
+    .not('available_for_online', 'is', false)
     .not('image_url', 'is', null)
   const items = rawItems || []
 

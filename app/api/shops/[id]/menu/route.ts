@@ -16,6 +16,7 @@ export async function GET(
       .select('*')
       .eq('shop_id', id)
       .eq('is_available', true)
+      .not('available_for_online', 'is', false)
       .order('sort_order', { ascending: true })
 
     if (category && category !== 'all') {

@@ -215,12 +215,14 @@ export async function POST(request: NextRequest) {
       // `taxable` joins price as something the authority has to see: an
       // exempt item taxed anyway is the customer's money, and the client
       // cannot be trusted to report it any more than it can report a price.
-      .select('id, name, price, online_price, variants, is_available, taxable')
+      .select('id, name, price, online_price, variants, is_available, available_for_online, taxable')
       .eq('shop_id', shopId)
       .in('id', menuIds)
     type MenuRow = {
       id: string; name: string; price: number
       online_price: number | null; variants: VariantGroup[] | null; is_available: boolean
+      /** Off = register only; can't be ordered online even from an old cart. */
+      available_for_online?: boolean | null
       /** dd_menu_items.taxable. NOT NULL DEFAULT TRUE, so undefined only
        *  happens on a row read before the column existed — treat as taxable. */
       taxable?: boolean | null
@@ -231,7 +233,7 @@ export async function POST(request: NextRequest) {
       taxable?: boolean
     }[]) {
       const m = priceMap.get(it.menu_item_id)
-      if (!m || m.is_available === false) {
+      if (!m || m.is_available === false || m.available_for_online === false) {
         return NextResponse.json({ error: `"${it.name || 'An item'}" is no longer available. Please refresh your cart.` }, { status: 400 })
       }
 

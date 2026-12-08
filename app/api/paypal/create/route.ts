@@ -87,13 +87,13 @@ export async function POST(request: NextRequest) {
     const menuIds = [...new Set(items.map((i: { menu_item_id: string }) => i.menu_item_id))]
     const { data: menuRows } = await svc
       .from('dd_menu_items')
-      .select('id, name, price, is_available')
+      .select('id, name, price, is_available, available_for_online')
       .eq('shop_id', shopId)
       .in('id', menuIds)
-    const priceMap = new Map((menuRows || []).map((m: { id: string; name: string; price: number; is_available: boolean }) => [m.id, m]))
+    const priceMap = new Map((menuRows || []).map((m: { id: string; name: string; price: number; is_available: boolean; available_for_online?: boolean | null }) => [m.id, m]))
     for (const it of items as { menu_item_id: string; price: number; name: string; quantity: number }[]) {
-      const m = priceMap.get(it.menu_item_id) as { name: string; price: number; is_available: boolean } | undefined
-      if (!m || m.is_available === false) {
+      const m = priceMap.get(it.menu_item_id) as { name: string; price: number; is_available: boolean; available_for_online?: boolean | null } | undefined
+      if (!m || m.is_available === false || m.available_for_online === false) {
         return NextResponse.json({ error: `"${it.name || 'An item'}" is no longer available. Please refresh your cart.` }, { status: 400 })
       }
       it.price = Number(m.price)

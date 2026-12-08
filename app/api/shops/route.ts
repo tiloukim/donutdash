@@ -166,6 +166,7 @@ export async function GET(request: NextRequest) {
         .select('shop_id')
         .eq('category', category)
         .eq('is_available', true)
+        .not('available_for_online', 'is', false)
       const withCat = new Set((catItems || []).map(i => i.shop_id))
       listed = shopsWithEta.filter(s => withCat.has(s.id))
     }

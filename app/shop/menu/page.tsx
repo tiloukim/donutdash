@@ -63,7 +63,7 @@ function SortableMenuItem({ item, onEdit, onDelete, onToggle, onToggleSoldOut }:
 }
 
 const CATEGORIES = ['all', 'donuts', 'coffee', 'breakfast', 'drinks', 'other']
-const emptyItem = { name: '', description: '', price: '', online_price: '', category: 'donuts', image_url: '', images: [] as string[], is_available: true, is_featured: false }
+const emptyItem = { name: '', description: '', price: '', online_price: '', category: 'donuts', image_url: '', images: [] as string[], is_available: true, is_featured: false, available_for_pos: true, available_for_online: true }
 
 async function uploadImage(file: File): Promise<string | null> {
   const compressed = await compressImage(file)
@@ -776,6 +776,11 @@ export default function ShopMenu() {
             <div style={{ display: 'flex', gap: 16, alignItems: 'center', gridColumn: '1 / -1' }}>
               <label style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={editing?.is_available ?? true} onChange={e => setEditing({ ...editing, is_available: e.target.checked })} /> {t('menu.available')}</label>
               <label style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={editing?.is_featured ?? false} onChange={e => setEditing({ ...editing, is_featured: e.target.checked })} /> {t('menu.featured')}</label>
+              {/* Where the item is sold. Untick "Online ordering" to keep it on
+                  the register but off donutdash.app; untick "Register" for an
+                  online-only item. */}
+              <label style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={editing?.available_for_pos !== false} onChange={e => setEditing({ ...editing, available_for_pos: e.target.checked })} /> Register (POS)</label>
+              <label style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={editing?.available_for_online !== false} onChange={e => setEditing({ ...editing, available_for_online: e.target.checked })} /> Online ordering</label>
             </div>
           </div>
 

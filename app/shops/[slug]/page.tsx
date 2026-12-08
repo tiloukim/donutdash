@@ -35,6 +35,7 @@ async function getMenu(shopId: string): Promise<MenuItem[]> {
     .select('*')
     .eq('shop_id', shopId)
     .eq('is_available', true)
+    .not('available_for_online', 'is', false)
     .order('category', { ascending: true })
   return (data || []) as MenuItem[]
 }
