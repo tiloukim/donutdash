@@ -174,6 +174,32 @@ export async function POST(req: NextRequest) {
     for (const row of imageRows || []) imageMap.set(row.item_name, row.image_url)
 
     inserted = template.items.map(item => {
+      // Priced template (e.g. Tyler): load the real prices, options, photos
+      // and register/online settings it was copied with. An admin-uploaded
+      // template image still wins over the copied photo.
+      if (item.price != null) {
+        const imgUrl = imageMap.get(item.name) || item.image_url || null
+        return {
+          shop_id: shop.id,
+          name: item.name,
+          description: item.description,
+          price: item.price,
+          pos_price: item.pos_price ?? item.price,
+          online_price: item.online_price ?? null,
+          category: item.category,
+          is_available: item.is_available ?? true,
+          is_featured: item.is_featured,
+          sort_order: item.sort_order,
+          image_url: imgUrl,
+          images: imgUrl && imageMap.has(item.name) ? [imgUrl] : (item.images ?? (imgUrl ? [imgUrl] : null)),
+          variants: item.variants ?? null,
+          taxable: item.taxable ?? true,
+          available_for_pos: item.available_for_pos ?? true,
+          available_for_online: item.available_for_online ?? true,
+          pos_skip_variants: item.pos_skip_variants ?? false,
+          prep_time_min: item.prep_time_min ?? null,
+        }
+      }
       const imgUrl = imageMap.get(item.name) || null
       return {
         shop_id: shop.id,
@@ -187,7 +213,7 @@ export async function POST(req: NextRequest) {
         image_url: imgUrl,
         images: imgUrl ? [imgUrl] : null,
         variants: item.variants
-          ? item.variants.map(v => ({ name: v.name, options: v.options.map(o => ({ name: o, price: 0 })) }))
+          ? item.variants.map(v => ({ name: v.name, options: v.options.map(o => (typeof o === 'string' ? { name: o, price: 0 } : { ...o, price: 0 })) }))
           : null,
       }
     })
