@@ -80,17 +80,18 @@ export default function ShopMenu() {
   const [filter, setFilter] = useState('all')
   const [editing, setEditing] = useState<any>(null)
   const [showForm, setShowForm] = useState(false)
-  // The form renders ABOVE the item grid. On a phone, tapping Edit on an item
-  // you scrolled down to opened it far off-screen, so Edit looked dead (a
-  // 52-item menu put nearly every item below the fold). Bring it into view
-  // whenever it opens or switches to a different item.
+  // The item form opens as a pop-up over wherever the owner is, rather than
+  // at the top of the page. It used to render above the grid, so on a phone
+  // Edit opened it off-screen; scrolling up to it lost the owner's place in a
+  // 52-item menu. Lock the page behind it so it stays exactly where it was.
   const formRef = useRef<HTMLDivElement>(null)
-  const editingId = editing?.id ?? null
   useEffect(() => {
     if (!showForm) return
-    // After paint, so the form exists before we scroll to it.
-    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
-  }, [showForm, editingId])
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    formRef.current?.scrollTo({ top: 0 })
+    return () => { document.body.style.overflow = prev }
+  }, [showForm])
   // What the item looked like when it was opened. Needed to tell an option
   // the owner edited from one they left alone — only the untouched ones
   // should follow a change to the item's price.
@@ -736,7 +737,8 @@ export default function ShopMenu() {
       )}
 
       {showForm && (
-        <div ref={formRef} style={{ background: '#fff', borderRadius: 12, padding: '16px 12px', border: '1px solid #FFE4EF', marginBottom: 16, scrollMarginTop: 72 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 10 }}>
+        <div ref={formRef} style={{ background: '#fff', borderRadius: 14, padding: '16px 12px 0', border: '1px solid #FFE4EF', width: '100%', maxWidth: 720, maxHeight: '92vh', overflowY: 'auto', boxShadow: '0 20px 60px rgba(0,0,0,0.25)' }}>
           <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>{editing?.id ? t('menu.editItem') : t('menu.newItem')}</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
             <div><label style={{ fontSize: 12, fontWeight: 600, color: '#888' }}>{t('menu.name')}</label><input style={inputStyle} value={editing?.name || ''} onChange={e => setEditing({ ...editing, name: e.target.value })} /></div>
@@ -861,10 +863,13 @@ export default function ShopMenu() {
             )}
           </div>
 
-          <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+          {/* Pinned to the bottom of the pop-up so Save is always reachable
+              without scrolling through a long options list. */}
+          <div style={{ display: 'flex', gap: 8, marginTop: 16, position: 'sticky', bottom: 0, background: '#fff', padding: '12px 0', borderTop: '1px solid #FFE4EF' }}>
             <button onClick={saveItem} disabled={uploading} style={{ padding: '8px 24px', borderRadius: 8, fontSize: 13, fontWeight: 700, background: uploading ? '#ccc' : '#FF1493', color: '#fff', border: 'none', cursor: uploading ? 'not-allowed' : 'pointer' }}>{uploading ? t('menu.uploading') : t('menu.save')}</button>
             <button onClick={() => { setShowForm(false); setEditing(null); setEditImages([]) }} style={{ padding: '8px 24px', borderRadius: 8, fontSize: 13, fontWeight: 700, background: '#f5f5f5', color: '#666', border: 'none', cursor: 'pointer' }}>{t('menu.cancel')}</button>
           </div>
+        </div>
         </div>
       )}
 
