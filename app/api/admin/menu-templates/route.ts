@@ -32,7 +32,7 @@ export async function GET() {
       name: item.name,
       description: item.description,
       category: item.category,
-      image_url: imageMap.get(`${tmpl.id}::${item.name}`) || null,
+      image_url: imageMap.get(`${tmpl.id}::${item.name}`) || item.image_url || null,
     })),
   }))
 

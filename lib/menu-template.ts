@@ -1,13 +1,33 @@
 // Menu templates for new donut shops.
-// Items have no prices or images — shop owners set their own after loading.
+// Starter templates have no prices or images — shop owners set their own after
+// loading. A "priced" template (one whose items carry `price`, e.g. Tyler,
+// copied from a real shop) loads with its real prices, options and photos.
+
+import { tylerItems } from './menu-templates/tyler'
+
+/** An option is a bare name in starter templates, or a priced option in a
+ *  priced template (the same shape dd_menu_items.variants stores). */
+export type TemplateOption = string | { name: string; price: number; online_price?: number | null }
 
 export interface TemplateItem {
   name: string
-  description: string
+  description: string | null
   category: 'donuts' | 'coffee' | 'breakfast' | 'drinks' | 'other'
   is_featured: boolean
   sort_order: number
-  variants?: { name: string; options: string[] }[] | null
+  variants?: { name: string; options: TemplateOption[] }[] | null
+  // ── Priced templates only. Absent = starter item ($0, off, no photo). ──
+  price?: number
+  pos_price?: number | null
+  online_price?: number | null
+  image_url?: string | null
+  images?: string[] | null
+  taxable?: boolean
+  is_available?: boolean
+  available_for_pos?: boolean
+  available_for_online?: boolean
+  pos_skip_variants?: boolean
+  prep_time_min?: number | null
 }
 
 export interface MenuTemplate {
@@ -108,6 +128,12 @@ export const MENU_TEMPLATES: MenuTemplate[] = [
     name: 'Texas Donut & Kolache',
     description: 'Tight donut lineup plus a full kolache menu (sausage, jalapeño, fruit, cream cheese) and breakfast tacos. Tuned for East Texas shops.',
     items: texasDonutKolache,
+  },
+  {
+    id: 'tyler',
+    name: 'Tyler',
+    description: "Top Donuts' full menu with real prices, options and photos (donuts, kolaches, breakfast, coffee, drinks). Loads ready to sell.",
+    items: tylerItems,
   },
 ]
 
