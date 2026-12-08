@@ -42,18 +42,20 @@ function SortableMenuItem({ item, onEdit, onDelete, onToggle, onToggleSoldOut }:
         </div>
         <div style={{ fontWeight: 700, color: '#10B981', fontSize: 12 }}>${item.price.toFixed(2)}</div>
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
-        <div style={{ display: 'flex', gap: 3 }}>
-          <button onPointerDown={e => e.stopPropagation()} onClick={() => onToggle(item)} style={{ fontSize: 9, padding: '2px 6px', borderRadius: 4, border: '1px solid #ddd', background: item.is_available ? '#D1FAE5' : '#FEE2E2', color: item.is_available ? '#065F46' : '#DC2626', cursor: 'pointer', fontWeight: 600 }}>
+      {/* Wraps on a narrow phone card: On / In Stock on one line, Edit / Del
+          on the next, rather than shrinking the buttons to fit one line. */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, flexWrap: 'wrap', gap: 6 }}>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button onPointerDown={e => e.stopPropagation()} onClick={() => onToggle(item)} style={{ fontSize: 12, padding: '6px 10px', borderRadius: 6, minHeight: 32, border: '1px solid #ddd', background: item.is_available ? '#D1FAE5' : '#FEE2E2', color: item.is_available ? '#065F46' : '#DC2626', cursor: 'pointer', fontWeight: 600 }}>
             {item.is_available ? 'On' : 'Off'}
           </button>
-          <button onPointerDown={e => e.stopPropagation()} onClick={() => onToggleSoldOut(item)} style={{ fontSize: 9, padding: '2px 6px', borderRadius: 4, border: '1px solid #ddd', background: isSoldOut ? '#FEF3C7' : '#f9f9f9', color: isSoldOut ? '#92400E' : '#888', cursor: 'pointer', fontWeight: 600 }}>
+          <button onPointerDown={e => e.stopPropagation()} onClick={() => onToggleSoldOut(item)} style={{ fontSize: 12, padding: '6px 10px', borderRadius: 6, minHeight: 32, border: '1px solid #ddd', background: isSoldOut ? '#FEF3C7' : '#f9f9f9', color: isSoldOut ? '#92400E' : '#888', cursor: 'pointer', fontWeight: 600 }}>
             {isSoldOut ? 'Sold Out' : 'In Stock'}
           </button>
         </div>
-        <div style={{ display: 'flex', gap: 3 }}>
-          <button onPointerDown={e => e.stopPropagation()} onClick={() => onEdit(item)} style={{ fontSize: 9, padding: '2px 6px', borderRadius: 4, border: '1px solid #ddd', background: '#f9f9f9', cursor: 'pointer' }}>Edit</button>
-          <button onPointerDown={e => e.stopPropagation()} onClick={() => onDelete(item.id)} style={{ fontSize: 9, padding: '2px 6px', borderRadius: 4, border: '1px solid #FECACA', background: '#FEE2E2', color: '#DC2626', cursor: 'pointer' }}>Del</button>
+        <div style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>
+          <button onPointerDown={e => e.stopPropagation()} onClick={() => onEdit(item)} style={{ fontSize: 12, padding: '6px 10px', borderRadius: 6, minHeight: 32, border: '1px solid #ddd', background: '#f9f9f9', cursor: 'pointer' }}>Edit</button>
+          <button onPointerDown={e => e.stopPropagation()} onClick={() => onDelete(item.id)} style={{ fontSize: 12, padding: '6px 10px', borderRadius: 6, minHeight: 32, border: '1px solid #FECACA', background: '#FEE2E2', color: '#DC2626', cursor: 'pointer' }}>Del</button>
         </div>
       </div>
     </div>
@@ -558,16 +560,20 @@ export default function ShopMenu() {
         </div>
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8 }}>
-        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', flex: 1 }}>
+      {/* On a phone the category chips were squeezed into a thin column
+          beside the action buttons and broke mid-word ("Donut / s"). They now
+          take their own full-width row (scrolling sideways if needed) and the
+          action buttons wrap underneath; on a wide screen both sit on one row. */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 6, flex: '1 1 320px', minWidth: 0, overflowX: 'auto', paddingBottom: 2 }}>
           {CATEGORIES.map(c => (
             <button key={c} onClick={() => setFilter(c)} style={{
-              padding: '5px 10px', borderRadius: 6, fontSize: 11, fontWeight: 600, border: 'none', cursor: 'pointer',
+              padding: '8px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0,
               background: filter === c ? '#FF1493' : '#FFF0F5', color: filter === c ? '#fff' : '#888', textTransform: 'capitalize',
             }}>{c}</button>
           ))}
         </div>
-        <div style={{ display: 'flex', gap: 6, flexShrink: 0, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginLeft: 'auto' }}>
           {templates.length > 0 && items.length > 0 && (
             <button onClick={() => setShowTemplatePicker(true)} style={{ padding: '7px 12px', borderRadius: 8, fontSize: 12, fontWeight: 700, background: '#fff', color: '#6366F1', border: '1px solid #6366F1', cursor: 'pointer', whiteSpace: 'nowrap' }}>🔄 Switch Template</button>
           )}
