@@ -15,11 +15,17 @@ async function getShop() {
   return shop ? { shop, svc } : null
 }
 
+const DELETED_PREFIX = '[DELETED] '
+
 export async function GET() {
   const ctx = await getShop()
   if (!ctx) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data } = await ctx.svc.from('dd_menu_items').select('*').eq('shop_id', ctx.shop.id).order('sort_order').order('name')
+  // Items that had to be kept for order history are renamed "[DELETED] ..."
+  // (see DELETE). The owner deleted them, so the menu page must not list them.
+  const { data } = await ctx.svc.from('dd_menu_items').select('*').eq('shop_id', ctx.shop.id)
+    .not('name', 'like', DELETED_PREFIX + '%')
+    .order('sort_order').order('name')
   return NextResponse.json(data || [])
 }
 
@@ -52,9 +58,21 @@ export async function DELETE(req: Request) {
   // Try hard delete first
   const { error } = await ctx.svc.from('dd_menu_items').delete().eq('id', id).eq('shop_id', ctx.shop.id)
   if (error) {
-    // FK constraint — item has orders. Soft-delete by hiding it
+    // FK constraint — item has orders. Soft-delete by hiding it everywhere.
+    //
+    // This used to set only is_available. The online store filters on that,
+    // but the POS register filters on available_for_pos, so a "deleted" item
+    // stayed on the register. And because the menu page still listed it, a
+    // second Delete produced "[DELETED] [DELETED] ...".
+    const current = (await ctx.svc.from('dd_menu_items').select('name').eq('id', id).eq('shop_id', ctx.shop.id).single()).data?.name ?? ''
     const { error: updateErr } = await ctx.svc.from('dd_menu_items')
-      .update({ is_available: false, name: '[DELETED] ' + (await ctx.svc.from('dd_menu_items').select('name').eq('id', id).single()).data?.name })
+      .update({
+        is_available: false,
+        available_for_pos: false,
+        available_for_online: false,
+        is_featured: false,
+        name: current.startsWith(DELETED_PREFIX) ? current : DELETED_PREFIX + current,
+      })
       .eq('id', id).eq('shop_id', ctx.shop.id)
     if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 500 })
     return NextResponse.json({ success: true, note: 'Item hidden (has past orders)' })
