@@ -80,6 +80,17 @@ export default function ShopMenu() {
   const [filter, setFilter] = useState('all')
   const [editing, setEditing] = useState<any>(null)
   const [showForm, setShowForm] = useState(false)
+  // The form renders ABOVE the item grid. On a phone, tapping Edit on an item
+  // you scrolled down to opened it far off-screen, so Edit looked dead (a
+  // 52-item menu put nearly every item below the fold). Bring it into view
+  // whenever it opens or switches to a different item.
+  const formRef = useRef<HTMLDivElement>(null)
+  const editingId = editing?.id ?? null
+  useEffect(() => {
+    if (!showForm) return
+    // After paint, so the form exists before we scroll to it.
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }, [showForm, editingId])
   // What the item looked like when it was opened. Needed to tell an option
   // the owner edited from one they left alone — only the untouched ones
   // should follow a change to the item's price.
@@ -725,7 +736,7 @@ export default function ShopMenu() {
       )}
 
       {showForm && (
-        <div style={{ background: '#fff', borderRadius: 12, padding: '16px 12px', border: '1px solid #FFE4EF', marginBottom: 16 }}>
+        <div ref={formRef} style={{ background: '#fff', borderRadius: 12, padding: '16px 12px', border: '1px solid #FFE4EF', marginBottom: 16, scrollMarginTop: 72 }}>
           <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>{editing?.id ? t('menu.editItem') : t('menu.newItem')}</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
             <div><label style={{ fontSize: 12, fontWeight: 600, color: '#888' }}>{t('menu.name')}</label><input style={inputStyle} value={editing?.name || ''} onChange={e => setEditing({ ...editing, name: e.target.value })} /></div>
