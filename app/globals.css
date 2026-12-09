@@ -223,7 +223,9 @@ img {
   .surprise-tab-mobile {
     display: inline-flex;
     margin-left: auto;
-    margin-right: 0.5rem;
+    /* The menu button is absolutely positioned at right: 1rem on phones;
+       leave room so it doesn't sit on the pill's price. */
+    margin-right: 2.75rem;
     font-size: 0.8rem;
     padding: 0.35rem 0.7rem;
   }
