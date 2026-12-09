@@ -79,6 +79,10 @@ export default function SurpriseBoxesPage() {
         miles: road ? road.miles : straight,
         minutes: road?.minutes ?? null,
         exact: !!road?.driving,
+        // "You're here" goes by the straight line: a driving route from
+        // inside the shop can loop out to the road and back (a divided road
+        // turned 0.1 mi into 0.6 mi).
+        here: straight != null && straight < 0.15,
       }
     })
     return list.sort((a, b) =>
@@ -145,7 +149,7 @@ export default function SurpriseBoxesPage() {
             </div>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
-              {sorted.map(({ drop, miles, minutes, exact }) => (
+              {sorted.map(({ drop, miles, minutes, exact, here: atShop }) => (
                 <div key={drop.id}>
                   <SurpriseBoxCard drop={drop} showShop />
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 4px 0' }}>
@@ -156,7 +160,7 @@ export default function SurpriseBoxesPage() {
                       }}>
                         {/* Phone GPS indoors is often 50–150 m off, so anything this
                             close means the customer is at the shop. */}
-                        {miles < 0.12
+                        {atShop
                           ? '📍 You\'re here'
                           : <>🚗 {exact ? '' : '~'}{miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi{minutes != null ? ` · ${Math.max(1, Math.round(minutes))} min` : ''}</>}
                       </span>
