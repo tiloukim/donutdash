@@ -566,8 +566,8 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
         </div>
       )}
 
-      {/* Cancel Order */}
-      {(order.status === 'pending' || order.status === 'confirmed') && (
+      {/* Cancel Order — a Surprise Box only until its pickup window opens */}
+      {(order.status === 'pending' || order.status === 'confirmed') && (!isSurpriseBox || boxBeforeWindow) && (
         <div style={{
           background: '#fff', borderRadius: 12, padding: 16,
           border: '1px solid #FEE2E2', marginBottom: 20,
@@ -672,9 +672,15 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
               { key: 'ready_for_pickup', label: 'Ready', icon: '📦' },
               { key: 'picked_up', label: 'Picked Up', icon: '✅' },
             ]
-            const steps = isPickup ? pickupSteps : deliverySteps
+            // A Surprise Box is packed while the customer waits: reserved,
+            // then picked up — no prep stages to walk through.
+            const boxSteps = [
+              { key: 'confirmed', label: 'Reserved', icon: '🎁' },
+              { key: 'picked_up', label: 'Picked Up', icon: '✅' },
+            ]
+            const steps = isSurpriseBox ? boxSteps : isPickup ? pickupSteps : deliverySteps
             const statusOrder = steps.map(s => s.key)
-            const currentIdx = statusOrder.indexOf(order.status)
+            const currentIdx = isSurpriseBox && boxActive ? 0 : statusOrder.indexOf(order.status)
             return (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, overflowX: 'auto' }}>
                 {steps.map((step, i) => {
@@ -760,17 +766,23 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
             </div>
           )}
           <div style={{ fontSize: 12, color: '#92400E', marginTop: 8, fontWeight: 600 }}>
-            {order.status === 'ready_for_pickup'
-              ? 'Your order is ready — come grab it!'
-              : order.status === 'picked_up'
-                ? 'Enjoy your order!'
-                : 'We\'ll let you know when it\'s ready.'}
+            {isSurpriseBox
+              ? order.status === 'picked_up'
+                ? 'Enjoy your Surprise Box!'
+                : boxDrop?.pickup_start
+                  ? `Pick up ${formatPickupWindow(boxDrop.pickup_start, boxDrop.pickup_end, order.shop?.timezone)}. Show your code at the counter, then slide to collect.`
+                  : 'Show your code at the counter, then slide to collect.'
+              : order.status === 'ready_for_pickup'
+                ? 'Your order is ready — come grab it!'
+                : order.status === 'picked_up'
+                  ? 'Enjoy your order!'
+                  : 'We\'ll let you know when it\'s ready.'}
           </div>
         </div>
       )}
 
-      {/* Chat with Driver */}
-      {['confirmed', 'preparing', 'ready_for_pickup', 'picked_up', 'delivering'].includes(order.status) && (
+      {/* Chat with Driver — delivery orders only; a pickup has no driver */}
+      {!isPickup && ['confirmed', 'preparing', 'ready_for_pickup', 'picked_up', 'delivering'].includes(order.status) && (
         <div style={{ marginBottom: 20 }}>
           <ChatBox orderId={id} currentRole="customer" />
         </div>

@@ -59,7 +59,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   // Get current order to check status
   const { data: currentOrder } = await svc
     .from('dd_orders')
-    .select('status, shop_id, customer_id, total, original_total, payment_id')
+    .select('status, shop_id, customer_id, total, original_total, payment_id, surprise_drop_id')
     .eq('id', id)
     .single()
 
@@ -69,6 +69,21 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     // Only the customer who placed the order can cancel
     if (currentOrder.customer_id !== ddUser.id && ddUser.role !== 'admin') {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+    // A Surprise Box can be cancelled until its pickup window opens; after
+    // that the shop has packed it and it can only be collected or missed.
+    let boxQty = 0
+    if (currentOrder.surprise_drop_id) {
+      const { data: drop } = await svc
+        .from('dd_surprise_drops')
+        .select('pickup_start')
+        .eq('id', currentOrder.surprise_drop_id)
+        .maybeSingle()
+      if (drop?.pickup_start && Date.now() >= new Date(drop.pickup_start).getTime()) {
+        return NextResponse.json({ error: 'Pickup has started, so this Surprise Box can no longer be cancelled.' }, { status: 400 })
+      }
+      const { data: lines } = await svc.from('dd_order_items').select('quantity').eq('order_id', id)
+      boxQty = (lines || []).reduce((n, l) => n + (l.quantity || 0), 0)
     }
     const cancellableStatuses = ['pending', 'confirmed', 'adjusted']
     if (!cancellableStatuses.includes(currentOrder.status)) {
@@ -91,6 +106,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     // Also cancel any associated delivery record
     await cancelDeliveryForOrder(id, { reason: body.cancellation_reason ?? 'Cancelled by customer' })
+
+    // Put a cancelled Surprise Box back on sale for someone else.
+    if (currentOrder.surprise_drop_id && boxQty > 0) {
+      await svc.rpc('release_surprise_boxes', { p_drop: currentOrder.surprise_drop_id, p_qty: boxQty })
+    }
 
     // Refund the customer if the order was already paid. Only pending/confirmed/
     // adjusted orders are cancellable here — i.e. the shop hasn't started
