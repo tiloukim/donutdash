@@ -376,8 +376,10 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
     : STATUS_LABELS[order.status] || STATUS_LABELS.pending
   const isPickup = order.fulfillment_type === 'pickup'
   const boxActive = isSurpriseBox && ['confirmed', 'preparing', 'ready_for_pickup'].includes(order.status)
-  // Matches the server: sliding opens an hour before the pickup window.
-  const boxSlideOpen = !boxDrop?.pickup_start || Date.now() >= new Date(boxDrop.pickup_start).getTime() - 60 * 60 * 1000
+  // Matches the server: sliding only works inside the pickup window.
+  const boxBeforeWindow = !!boxDrop?.pickup_start && Date.now() < new Date(boxDrop.pickup_start).getTime()
+  const boxAfterWindow = !!boxDrop?.pickup_end && Date.now() > new Date(boxDrop.pickup_end).getTime()
+  const boxSlideOpen = !boxBeforeWindow && !boxAfterWindow
   const collectBox = async () => {
     const res = await fetch(`/api/orders/${order.id}/collect`, { method: 'POST' })
     const data = await res.json().catch(() => ({}))
@@ -499,9 +501,15 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
                     At the counter, slide in front of the staff when you get your box.
                   </div>
                 </>
+              ) : boxBeforeWindow ? (
+                <div style={{ fontSize: 13, color: '#777' }}>
+                  &ldquo;Slide to collect&rdquo; opens at{' '}
+                  {new Date(boxDrop.pickup_start).toLocaleTimeString('en-US', { timeZone: order.shop?.timezone || undefined, hour: 'numeric', minute: '2-digit' })}
+                  , when pickup starts.
+                </div>
               ) : (
                 <div style={{ fontSize: 13, color: '#777' }}>
-                  &ldquo;Slide to collect&rdquo; opens an hour before your pickup time.
+                  The pickup time for this box has ended.
                 </div>
               )}
             </>

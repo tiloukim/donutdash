@@ -5,11 +5,9 @@ import { applyOrderTransition } from '@/lib/order-transition'
 // POST /api/orders/:id/collect
 // The customer slides "Slide to collect" on their phone at the counter — the
 // Too Good To Go handover. Only for their own Surprise Box order, while it is
-// still active, and no earlier than an hour before the pickup window opens.
+// still active, and only inside the shop's pickup window.
 // Goes through the same transition as the register's Picked up button, so the
 // order closes on the register and the customer gets the same confirmation.
-
-const EARLY_MS = 60 * 60 * 1000
 
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -35,8 +33,11 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   if (order.status === 'picked_up') return NextResponse.json({ ok: true, order })
 
   const drop = Array.isArray(order.surprise_drop) ? order.surprise_drop[0] : order.surprise_drop
-  if (drop?.pickup_start && Date.now() < new Date(drop.pickup_start).getTime() - EARLY_MS) {
-    return NextResponse.json({ error: 'It\'s too early — come back during your pickup time.' }, { status: 400 })
+  if (drop?.pickup_start && Date.now() < new Date(drop.pickup_start).getTime()) {
+    return NextResponse.json({ error: 'Pickup hasn\'t started yet — come back during your pickup time.' }, { status: 400 })
+  }
+  if (drop?.pickup_end && Date.now() > new Date(drop.pickup_end).getTime()) {
+    return NextResponse.json({ error: 'The pickup time for this box has ended.' }, { status: 400 })
   }
 
   const result = await applyOrderTransition({ svc, order, status: 'picked_up' })
