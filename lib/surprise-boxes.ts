@@ -57,7 +57,19 @@ export function shopToday(timeZone?: string | null): string {
   return new Date().toLocaleDateString('en-CA', { timeZone: timeZone || DEFAULT_SHOP_TIMEZONE })
 }
 
-/** "Today 6:00 – 7:00 PM" style label for a pickup window, in shop time. */
+/** Tomorrow's date at the shop, as YYYY-MM-DD. */
+export function shopTomorrow(timeZone?: string | null): string {
+  const [y, m, d] = shopToday(timeZone).split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
+}
+
+/** True when the pickup window starts on a later day than today, at the shop. */
+export function isPickupLaterDay(startISO: string, timeZone?: string | null): boolean {
+  const tz = timeZone || DEFAULT_SHOP_TIMEZONE
+  return new Date(startISO).toLocaleDateString('en-CA', { timeZone: tz }) > shopToday(tz)
+}
+
+/** "Today 6:00 – 7:00 PM" / "Tomorrow 4:30 – 6:00 AM" label for a pickup window, in shop time. */
 export function formatPickupWindow(startISO: string, endISO: string, timeZone?: string | null): string {
   const tz = timeZone || DEFAULT_SHOP_TIMEZONE
   const t = (iso: string) =>
@@ -67,6 +79,8 @@ export function formatPickupWindow(startISO: string, endISO: string, timeZone?: 
   const today = shopToday(tz)
   const prefix = startDay === today
     ? 'Today'
+    : startDay === shopTomorrow(tz)
+    ? 'Tomorrow'
     : new Date(startISO).toLocaleDateString('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric' })
   return `${prefix} ${t(startISO)} – ${t(endISO)}`
 }

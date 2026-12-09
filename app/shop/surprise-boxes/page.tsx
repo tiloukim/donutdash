@@ -47,6 +47,7 @@ export default function ShopSurpriseBoxes() {
   const [start, setStart] = useState(() => timeFromNow(15))
   const [end, setEnd] = useState(() => timeFromNow(75))
   const [note, setNote] = useState('')
+  const [day, setDay] = useState<'today' | 'tomorrow'>('today')
   const [newQty, setNewQty] = useState('')
 
   const load = useCallback(async () => {
@@ -147,7 +148,24 @@ export default function ShopSurpriseBoxes() {
         </div>
       ) : (
         <div style={card}>
-          <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 12 }}>Post Surprise Boxes for today</div>
+          <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 12 }}>Post Surprise Boxes</div>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+            {(['today', 'tomorrow'] as const).map((d) => (
+              <button key={d} type="button" onClick={() => setDay(d)}
+                style={{
+                  flex: 1, padding: '10px 0', borderRadius: 8, fontWeight: 700, fontSize: 14, cursor: 'pointer',
+                  border: day === d ? '2px solid #FF1493' : '1px solid #ddd',
+                  background: day === d ? '#FFF0F7' : '#fff', color: '#1A1A2E',
+                }}>
+                {d === 'today' ? 'Pickup today' : 'Pickup tomorrow'}
+              </button>
+            ))}
+          </div>
+          {day === 'tomorrow' && (
+            <p style={{ fontSize: 13, color: '#666', margin: '0 0 12px' }}>
+              Customers reserve tonight and pick up tomorrow — e.g. right when you open.
+            </p>
+          )}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
             <div>
               <label style={label}>Price per box ($)</label>
@@ -176,7 +194,7 @@ export default function ShopSurpriseBoxes() {
               onChange={(e) => setNote(e.target.value)} style={input} />
           </div>
           <button disabled={busy} style={{ ...btn('#FF1493'), marginTop: 16, width: '100%', padding: 12, fontSize: 15 }}
-            onClick={() => call('POST', { price: Number(price), worth: worth ? Number(worth) : null, quantity: Number(quantity), start, end, note })}>
+            onClick={() => call('POST', { price: Number(price), worth: worth ? Number(worth) : null, quantity: Number(quantity), day, start, end, note })}>
             Post boxes
           </button>
         </div>

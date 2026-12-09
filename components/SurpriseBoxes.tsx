@@ -80,7 +80,7 @@ export default function SurpriseBoxesRow({ shopId, title }: { shopId?: string; t
         {title ?? '🎁 Surprise Boxes near you'}
       </h2>
       <p style={{ fontSize: 13, color: '#777', margin: '0 0 12px' }}>
-        Today&rsquo;s leftover donuts at a big discount. Pickup only — contents are a surprise.
+        Leftover donuts at a big discount. Pickup only — contents are a surprise.
       </p>
       <div style={{ display: 'flex', gap: 14, overflowX: 'auto', paddingBottom: 8 }}>
         {drops.map((d) => <SurpriseBoxCard key={d.id} drop={d} showShop={!shopId} />)}

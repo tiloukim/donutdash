@@ -2,11 +2,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { resolveOwnerShop as getActiveShop } from '@/lib/shop-auth'
 import { refundSquareOrder } from '@/lib/square-refund'
-import { DROP_COLUMNS, shopLocalToISO, shopToday } from '@/lib/surprise-boxes'
+import { DROP_COLUMNS, shopLocalToISO, shopToday, shopTomorrow } from '@/lib/surprise-boxes'
 
 // Shop portal: post and manage Surprise Box drops for the active shop.
 //   GET    → recent drops + the box orders on each
-//   POST   → post a new drop { price, worth?, quantity, start: 'HH:MM', end: 'HH:MM', note? }
+//   POST   → post a new drop { price, worth?, quantity, day: 'today' | 'tomorrow', start: 'HH:MM', end: 'HH:MM', note? }
 //   PATCH  → { id, action: 'quantity', quantity } | { id, action: 'close' } | { id, action: 'cancel' }
 
 const ACTIVE_STATUSES = ['pending', 'confirmed', 'preparing', 'ready_for_pickup']
@@ -72,9 +72,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Choose a pickup start and end time.' }, { status: 400 })
   }
 
-  const today = shopToday(ctx.shop.timezone)
-  const pickupStart = shopLocalToISO(today, body.start, ctx.shop.timezone)
-  const pickupEnd = shopLocalToISO(today, body.end, ctx.shop.timezone)
+  // Tomorrow lets a shop that closes early post its leftovers at closing for
+  // pickup when it opens the next morning.
+  const pickupDay = body.day === 'tomorrow' ? shopTomorrow(ctx.shop.timezone) : shopToday(ctx.shop.timezone)
+  const pickupStart = shopLocalToISO(pickupDay, body.start, ctx.shop.timezone)
+  const pickupEnd = shopLocalToISO(pickupDay, body.end, ctx.shop.timezone)
   if (new Date(pickupEnd) <= new Date(pickupStart)) {
     return NextResponse.json({ error: 'Pickup must end after it starts.' }, { status: 400 })
   }

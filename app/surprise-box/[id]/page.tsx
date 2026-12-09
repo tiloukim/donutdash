@@ -7,7 +7,7 @@ import Navbar from '@/components/Navbar'
 import SquarePaymentForm from '@/components/SquarePaymentForm'
 import { useAuth } from '@/lib/auth-context'
 import {
-  SURPRISE_BOX_FEE, SURPRISE_BOX_MAX_PER_ORDER, formatPickupWindow, type PublicSurpriseDrop,
+  SURPRISE_BOX_FEE, SURPRISE_BOX_MAX_PER_ORDER, formatPickupWindow, isPickupLaterDay, type PublicSurpriseDrop,
 } from '@/lib/surprise-boxes'
 
 const money = (v: number) => Math.round(v * 100) / 100
@@ -134,6 +134,11 @@ export default function SurpriseBoxCheckoutPage() {
                 <div style={{ fontSize: 14, color: '#333', marginTop: 10 }}>
                   🕒 Pick up <strong>{formatPickupWindow(drop.pickup_start, drop.pickup_end, drop.shop.timezone)}</strong>
                 </div>
+                {isPickupLaterDay(drop.pickup_start, drop.shop.timezone) && (
+                  <div style={{ fontSize: 13, color: '#B45309', background: '#FFF8F0', borderRadius: 8, padding: '6px 10px', marginTop: 8 }}>
+                    These are today&rsquo;s donuts, held for you to pick up tomorrow.
+                  </div>
+                )}
                 {drop.note && <div style={{ fontSize: 14, color: '#555', marginTop: 6 }}>{drop.note}</div>}
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 10 }}>
                   <span style={{ fontSize: 22, fontWeight: 800 }}>${drop.price.toFixed(2)}</span>
