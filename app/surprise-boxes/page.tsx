@@ -51,19 +51,42 @@ export default function SurpriseBoxesPage() {
   }
   useEffect(() => { locate() }, [])
 
+  // Driving distance by road, from the server. Until it arrives (or if the
+  // routing service is down) the straight-line distance stands in, marked "~".
+  const [driving, setDriving] = useState<Record<string, { miles: number; minutes: number | null; driving: boolean }>>({})
+  useEffect(() => {
+    if (!here || !drops || drops.length === 0) return
+    let cancelled = false
+    fetch('/api/surprise-boxes/distances', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat: here.lat, lng: here.lng, shop_ids: [...new Set(drops.map((d) => d.shop.id))] }),
+    })
+      .then((r) => (r.ok ? r.json() : { distances: {} }))
+      .then((d) => { if (!cancelled) setDriving(d.distances || {}) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [here, drops])
+
   const sorted = useMemo(() => {
-    const list = (drops || []).map((d) => ({
-      drop: d,
-      miles: here && d.shop.lat != null && d.shop.lng != null
+    const list = (drops || []).map((d) => {
+      const road = driving[d.shop.id]
+      const straight = here && d.shop.lat != null && d.shop.lng != null
         ? milesBetween(here.lat, here.lng, Number(d.shop.lat), Number(d.shop.lng))
-        : null,
-    }))
+        : null
+      return {
+        drop: d,
+        miles: road ? road.miles : straight,
+        minutes: road?.minutes ?? null,
+        exact: !!road?.driving,
+      }
+    })
     return list.sort((a, b) =>
       a.miles != null && b.miles != null
         ? a.miles - b.miles
         : new Date(a.drop.pickup_start).getTime() - new Date(b.drop.pickup_start).getTime(),
     )
-  }, [drops, here])
+  }, [drops, here, driving])
 
   const fromPrice = drops && drops.length ? Math.min(...drops.map((d) => Number(d.price))) : null
 
@@ -122,7 +145,7 @@ export default function SurpriseBoxesPage() {
             </div>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
-              {sorted.map(({ drop, miles }) => (
+              {sorted.map(({ drop, miles, minutes, exact }) => (
                 <div key={drop.id}>
                   <SurpriseBoxCard drop={drop} showShop />
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 4px 0' }}>
@@ -131,7 +154,8 @@ export default function SurpriseBoxesPage() {
                         flexShrink: 0, background: '#FF1493', color: 'white', fontWeight: 800,
                         fontSize: 15, padding: '5px 12px', borderRadius: 999,
                       }}>
-                        🚗 {miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi
+                        🚗 {exact ? '' : '~'}{miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi
+                        {minutes != null ? ` · ${Math.max(1, Math.round(minutes))} min` : ''}
                       </span>
                     )}
                     {/* Opens Google Maps (app or web) with directions to the shop. */}
