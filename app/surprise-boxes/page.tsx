@@ -154,8 +154,11 @@ export default function SurpriseBoxesPage() {
                         flexShrink: 0, background: '#FF1493', color: 'white', fontWeight: 800,
                         fontSize: 15, padding: '5px 12px', borderRadius: 999,
                       }}>
-                        🚗 {exact ? '' : '~'}{miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi
-                        {minutes != null ? ` · ${Math.max(1, Math.round(minutes))} min` : ''}
+                        {/* Phone GPS indoors is often 50–150 m off, so anything this
+                            close means the customer is at the shop. */}
+                        {miles < 0.12
+                          ? '📍 You\'re here'
+                          : <>🚗 {exact ? '' : '~'}{miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi{minutes != null ? ` · ${Math.max(1, Math.round(minutes))} min` : ''}</>}
                       </span>
                     )}
                     {/* Opens Google Maps (app or web) with directions to the shop. */}
