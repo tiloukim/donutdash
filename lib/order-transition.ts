@@ -31,6 +31,13 @@ export const ALLOWED_TRANSITIONS: Record<string, string[]> = {
 
 type Svc = SupabaseClient<any, any, any>
 
+/** How early before the pickup window staff may hand a Surprise Box over. */
+const BOX_EARLY_HANDOVER_MS = 30 * 60 * 1000
+
+function formatShopTime(d: Date, timeZone?: string | null): string {
+  return d.toLocaleTimeString('en-US', { timeZone: timeZone || 'America/Chicago', hour: 'numeric', minute: '2-digit' })
+}
+
 export type TransitionResult =
   | { error: string; status: number; order?: undefined }
   | { error?: undefined; status?: undefined; order: any }
@@ -64,6 +71,24 @@ export async function applyOrderTransition({
     ['confirmed', 'preparing', 'ready_for_pickup'].includes(order.status)
   if (!boxHandover && (!allowed || !allowed.includes(status))) {
     return { error: `Cannot transition from '${order.status}' to '${status}'`, status: 400 }
+  }
+
+  // Staff may hand a box over early for a customer who drove a long way, but
+  // not more than 30 minutes before the pickup window opens. Late is fine
+  // until the box becomes a no-show.
+  if (boxHandover) {
+    const { data: drop } = await svc
+      .from('dd_surprise_drops')
+      .select('pickup_start')
+      .eq('id', order.surprise_drop_id)
+      .maybeSingle()
+    const earliest = drop?.pickup_start ? new Date(drop.pickup_start).getTime() - BOX_EARLY_HANDOVER_MS : null
+    if (earliest !== null && Date.now() < earliest) {
+      return {
+        error: `Too early — this Surprise Box can be handed over from ${formatShopTime(new Date(earliest), order.shop?.timezone)}.`,
+        status: 400,
+      }
+    }
   }
 
   // A scheduled order still outside its 2h release window is not the store's to
