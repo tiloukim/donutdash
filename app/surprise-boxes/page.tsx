@@ -16,6 +16,13 @@ function milesBetween(aLat: number, aLng: number, bLat: number, bLng: number): n
   return 2 * R * Math.asin(Math.sqrt(h))
 }
 
+/** Google Maps directions to the shop — by address, falling back to coordinates. */
+function directionsUrl(d: PublicSurpriseDrop): string {
+  const place = [d.shop.address, d.shop.city].filter(Boolean).join(', ')
+  const dest = place || (d.shop.lat != null && d.shop.lng != null ? `${d.shop.lat},${d.shop.lng}` : d.shop.name)
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`
+}
+
 // Every shop with Surprise Boxes on sale, nearest first once the browser
 // shares a location; soonest pickup first until then.
 export default function SurpriseBoxesPage() {
@@ -115,9 +122,24 @@ export default function SurpriseBoxesPage() {
               {sorted.map(({ drop, miles }) => (
                 <div key={drop.id}>
                   <SurpriseBoxCard drop={drop} showShop />
-                  <div style={{ fontSize: 13, color: '#666', padding: '6px 4px 0' }}>
-                    📍 {drop.shop.address ? `${drop.shop.address}, ` : ''}{drop.shop.city ?? ''}
-                    {miles != null ? ` · ${miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi away` : ''}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 4px 0' }}>
+                    {miles != null && (
+                      <span style={{
+                        flexShrink: 0, background: '#FF1493', color: 'white', fontWeight: 800,
+                        fontSize: 15, padding: '5px 12px', borderRadius: 999,
+                      }}>
+                        🚗 {miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi
+                      </span>
+                    )}
+                    {/* Opens Google Maps (app or web) with directions to the shop. */}
+                    <a
+                      href={directionsUrl(drop)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ fontSize: 14, color: '#1A73E8', fontWeight: 600, textDecoration: 'underline', lineHeight: 1.35 }}
+                    >
+                      📍 {drop.shop.address ? `${drop.shop.address}, ` : ''}{drop.shop.city ?? ''} — Directions
+                    </a>
                   </div>
                 </div>
               ))}
