@@ -597,7 +597,11 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
                   <option value="">Select a reason...</option>
                   <option value="Changed my mind">Changed my mind</option>
                   <option value="Ordered by mistake">Ordered by mistake</option>
-                  <option value="Taking too long">Taking too long</option>
+                  {isSurpriseBox ? (
+                    <option value="Can't make the pickup time">Can&rsquo;t make the pickup time</option>
+                  ) : (
+                    <option value="Taking too long">Taking too long</option>
+                  )}
                   <option value="Other">Other</option>
                 </select>
               </div>
