@@ -1,0 +1,72 @@
+// Surprise Boxes — shared types and helpers for the shop page, the public
+// listing and checkout. See supabase/surprise-boxes.sql.
+
+import { DEFAULT_SHOP_TIMEZONE } from '@/lib/time-format'
+
+/** DonutDash's whole cut per box, paid by the customer as the service fee. */
+export const SURPRISE_BOX_FEE = 1
+/** Most boxes one customer can buy from a single drop. */
+export const SURPRISE_BOX_MAX_PER_ORDER = 2
+
+export interface SurpriseDrop {
+  id: string
+  shop_id: string
+  price: number
+  worth: number | null
+  quantity: number
+  sold: number
+  pickup_start: string
+  pickup_end: string
+  note: string | null
+  status: 'live' | 'closed' | 'cancelled'
+  created_at: string
+}
+
+/** A live drop as the public listing returns it, with the shop it belongs to. */
+export interface PublicSurpriseDrop extends SurpriseDrop {
+  left: number
+  shop: {
+    id: string; name: string; slug: string; city: string | null; address: string | null
+    image_url: string | null; timezone: string | null; tax_rate: number | null
+  }
+}
+
+/** Columns the public listing and checkout read. */
+export const DROP_COLUMNS =
+  'id, shop_id, price, worth, quantity, sold, pickup_start, pickup_end, note, status, created_at'
+
+/** Still on sale: live, window not over, boxes left. */
+export function isOnSale(d: Pick<SurpriseDrop, 'status' | 'pickup_end' | 'sold' | 'quantity'>, now = Date.now()): boolean {
+  return d.status === 'live' && new Date(d.pickup_end).getTime() > now && d.sold < d.quantity
+}
+
+/** A wall-clock date + time at the shop, as a UTC ISO instant. */
+export function shopLocalToISO(dateStr: string, timeStr: string, timeZone?: string | null): string {
+  const tz = timeZone || DEFAULT_SHOP_TIMEZONE
+  const [y, mo, d] = dateStr.split('-').map(Number)
+  const [h, mi] = timeStr.split(':').map(Number)
+  const asIfUTC = Date.UTC(y, mo - 1, d, h, mi)
+  const probe = new Date(asIfUTC)
+  const shopWall = new Date(probe.toLocaleString('en-US', { timeZone: tz }))
+  const utcWall = new Date(probe.toLocaleString('en-US', { timeZone: 'UTC' }))
+  return new Date(asIfUTC - (shopWall.getTime() - utcWall.getTime())).toISOString()
+}
+
+/** Today's date at the shop, as YYYY-MM-DD. */
+export function shopToday(timeZone?: string | null): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: timeZone || DEFAULT_SHOP_TIMEZONE })
+}
+
+/** "Today 6:00 – 7:00 PM" style label for a pickup window, in shop time. */
+export function formatPickupWindow(startISO: string, endISO: string, timeZone?: string | null): string {
+  const tz = timeZone || DEFAULT_SHOP_TIMEZONE
+  const t = (iso: string) =>
+    new Date(iso).toLocaleTimeString('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' })
+  const day = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: tz })
+  const startDay = day(startISO)
+  const today = shopToday(tz)
+  const prefix = startDay === today
+    ? 'Today'
+    : new Date(startISO).toLocaleDateString('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric' })
+  return `${prefix} ${t(startISO)} – ${t(endISO)}`
+}

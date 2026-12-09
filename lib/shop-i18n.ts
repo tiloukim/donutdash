@@ -18,6 +18,7 @@ const translations = {
   'nav.walkins': { en: 'POS Sales', km: 'ការលក់តាមម៉ាស៊ីនគិតលុយ' },
   'nav.earnings': { en: 'Earnings', km: 'ចំណូល' },
   'nav.promote': { en: 'Promote', km: 'ផ្សព្វផ្សាយ' },
+  'nav.surpriseBoxes': { en: 'Surprise Boxes', km: 'ប្រអប់អច្ឆរិយៈ' },
   'nav.menu': { en: 'Menu', km: 'មុខម្ហូប' },
   'nav.analytics': { en: 'Analytics', km: 'ការវិភាគ' },
   'nav.hours': { en: 'Hours', km: 'ម៉ោងបើក' },

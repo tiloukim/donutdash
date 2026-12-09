@@ -6,6 +6,7 @@ import Link from 'next/link'
 import Navbar from '@/components/Navbar'
 import MenuItemCard from '@/components/MenuItemCard'
 import OpeningCountdown from '@/components/OpeningCountdown'
+import SurpriseBoxesRow from '@/components/SurpriseBoxes'
 import { useCart } from '@/lib/cart-context'
 import { trackEngagement } from '@/lib/track'
 import type { Shop, MenuItem } from '@/lib/types'
@@ -264,6 +265,9 @@ export default function ShopDetailClient({
           </div>
         </div>
       )}
+
+      {/* This shop's Surprise Boxes, when it has some on sale */}
+      {shop.is_claimed !== false && <SurpriseBoxesRow shopId={shop.id} title="🎁 Surprise Boxes today" />}
 
       {/* Group Order Section */}
       <div style={{

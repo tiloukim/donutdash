@@ -18,6 +18,7 @@ const NAV_ITEMS: { href: string; labelKey: TranslationKey; icon: string }[] = [
   { href: '/shop/transactions', labelKey: 'nav.walkins', icon: '🧾' },
   { href: '/shop/earnings', labelKey: 'nav.earnings', icon: '💰' },
   { href: '/shop/promote', labelKey: 'nav.promote', icon: '⭐' },
+  { href: '/shop/surprise-boxes', labelKey: 'nav.surpriseBoxes', icon: '🎁' },
   { href: '/shop/menu', labelKey: 'nav.menu', icon: '🍩' },
   { href: '/shop/analytics', labelKey: 'nav.analytics', icon: '📈' },
   { href: '/shop/hours', labelKey: 'nav.hours', icon: '🕐' },

@@ -36,6 +36,9 @@ export async function GET(req: NextRequest) {
     .select('id, shop_id')
     .in('order_type', ['delivery', 'pickup'])
     .in('status', ACTIVE_STATUSES)
+    // Surprise Boxes are picked up near closing and are not refunded when
+    // missed; /api/cron/surprise-boxes marks them no-show after the window.
+    .is('surprise_drop_id', null)
 
   if (queryErr) {
     return NextResponse.json({ error: queryErr.message }, { status: 500 })

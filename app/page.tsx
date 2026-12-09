@@ -13,6 +13,7 @@ import DonutIcon from '@/components/DonutIcon'
 import { estimateDeliveryEta, DEFAULT_ETA_LABEL } from '@/lib/eta'
 import { captureUtm, track } from '@/lib/analytics'
 import RunningDonut from '@/components/RunningDonut'
+import SurpriseBoxesRow from '@/components/SurpriseBoxes'
 
 function PromoBannerCarousel({ banners }: { banners: { title: string; subtitle: string; bg: string; emoji?: string; icon?: React.ReactNode; image?: string | null; href?: string; sponsored?: boolean }[] }) {
   const [active, setActive] = useState(0)
@@ -792,6 +793,9 @@ export default function HomePage() {
           </div>
         </div>
 
+        {/* Surprise Boxes — renders nothing when no shop has any on sale */}
+        <SurpriseBoxesRow />
+
         {/* Featured treats — mobile horizontal scroll */}
         {featuredItems.length > 0 && (
           <div style={{ marginBottom: '20px' }}>
@@ -1296,6 +1300,9 @@ export default function HomePage() {
             </div>
           </div>
         </section>
+
+        {/* Surprise Boxes — renders nothing when no shop has any on sale */}
+        <SurpriseBoxesRow />
 
         {/* Featured treats — real, photographed menu items from orderable shops */}
         {featuredItems.length > 0 && (
