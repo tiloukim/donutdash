@@ -4,13 +4,14 @@ import { resolveOwnerShop as getActiveShop } from '@/lib/shop-auth'
 import { refundSquareOrder } from '@/lib/square-refund'
 import { DROP_COLUMNS, shopLocalToISO, shopToday, shopTomorrow } from '@/lib/surprise-boxes'
 import { ensureDailyDrop, type SurpriseSettings } from '@/lib/surprise-boxes-server'
+import { DEFAULT_SHOP_TIMEZONE } from '@/lib/time-format'
 
 // Shop portal: post and manage Surprise Box drops for the active shop.
 //   GET    → recent drops + the box orders on each
 //   POST   → post a new drop { price, worth?, quantity, day: 'today' | 'tomorrow', start: 'HH:MM', end: 'HH:MM', note?, repeat? }
 //            repeat: true also saves it as the shop's daily drop (dd_surprise_settings)
 //   PATCH  → { id, action: 'quantity', quantity } | { id, action: 'close' } | { id, action: 'cancel' }
-//            | { action: 'daily_off' }
+//            | { id, action: 'window', start: 'HH:MM', end: 'HH:MM' } | { action: 'daily_on' | 'daily_off' }
 
 const ACTIVE_STATUSES = ['pending', 'confirmed', 'preparing', 'ready_for_pickup']
 
@@ -178,6 +179,45 @@ export async function PATCH(req: NextRequest) {
       .maybeSingle()
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     if (!data) return NextResponse.json({ error: `${drop.sold} boxes are already sold — you can't go below that.` }, { status: 400 })
+    return NextResponse.json({ drop: data })
+  }
+
+  if (body.action === 'window') {
+    // Move the pickup window, same day. Refused once boxes are sold — those
+    // customers paid for the time they were shown. With daily boxes on, the
+    // new time becomes the daily time too.
+    if (drop.status !== 'live') return NextResponse.json({ error: 'This drop is no longer on sale.' }, { status: 400 })
+    if (!/^\d{2}:\d{2}$/.test(body.start ?? '') || !/^\d{2}:\d{2}$/.test(body.end ?? '')) {
+      return NextResponse.json({ error: 'Choose a pickup start and end time.' }, { status: 400 })
+    }
+    const tz = ctx.shop.timezone ?? null
+    const day = new Date(drop.pickup_start).toLocaleDateString('en-CA', { timeZone: tz || DEFAULT_SHOP_TIMEZONE })
+    const pickupStart = shopLocalToISO(day, body.start, tz)
+    const pickupEnd = shopLocalToISO(day, body.end, tz)
+    if (new Date(pickupEnd) <= new Date(pickupStart)) {
+      return NextResponse.json({ error: 'Pickup must end after it starts.' }, { status: 400 })
+    }
+    if (new Date(pickupEnd).getTime() <= Date.now() + 15 * 60 * 1000) {
+      return NextResponse.json({ error: 'The pickup window must end at least 15 minutes from now.' }, { status: 400 })
+    }
+    const { data, error } = await ctx.svc
+      .from('dd_surprise_drops')
+      .update({ pickup_start: pickupStart, pickup_end: pickupEnd, updated_at: now })
+      .eq('id', drop.id)
+      .eq('sold', 0)
+      .select(DROP_COLUMNS)
+      .maybeSingle()
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (!data) {
+      return NextResponse.json({
+        error: 'Boxes are already reserved for this pickup time, so it can\'t be moved. Stop this day and post new boxes instead.',
+      }, { status: 400 })
+    }
+    await ctx.svc
+      .from('dd_surprise_settings')
+      .update({ start_time: `${body.start}:00`, end_time: `${body.end}:00`, updated_at: now })
+      .eq('shop_id', ctx.shop.id)
+      .eq('enabled', true)
     return NextResponse.json({ drop: data })
   }
 
