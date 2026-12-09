@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
 
   let q = svc
     .from('dd_surprise_drops')
-    .select(`${DROP_COLUMNS}, shop:dd_shops!inner(id, name, slug, city, address, image_url, timezone, tax_rate, paused)`)
+    .select(`${DROP_COLUMNS}, shop:dd_shops!inner(id, name, slug, city, address, image_url, timezone, tax_rate, lat, lng, paused)`)
     .eq('status', 'live')
     .gt('pickup_end', new Date().toISOString())
     .order('pickup_start', { ascending: true })

@@ -27,7 +27,7 @@ const CUSTOMER_ROUTES = [
   '/rewards', '/about', '/signup', '/login', '/catering',
   '/group-order', '/card', '/pass', '/best-donuts',
   '/donut-delivery', '/profile', '/account', '/support', '/promo',
-  '/forgot-password', '/reset-password', '/surprise-box',
+  '/forgot-password', '/reset-password', '/surprise-box', '/surprise-boxes',
 ]
 
 // Pages each role is allowed to access (prefix match). Admin + manager

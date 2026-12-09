@@ -419,6 +419,9 @@ function ShopsPageInner() {
             msOverflowStyle: 'none',
             scrollbarWidth: 'none',
           }}>
+            <Link href="/surprise-boxes" className="surprise-tab" style={{ flexShrink: 0, fontSize: 13 }}>
+              🎁 Surprise Box
+            </Link>
             {categories.map(cat => (
               <button
                 key={cat}

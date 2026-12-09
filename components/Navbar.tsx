@@ -11,6 +11,18 @@ export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  // Lowest Surprise Box price on sale right now, for the tab's label.
+  const [boxFrom, setBoxFrom] = useState<number | null>(null)
+  useEffect(() => {
+    fetch('/api/surprise-boxes')
+      .then((r) => (r.ok ? r.json() : { drops: [] }))
+      .then((d: { drops?: { price: number }[] }) => {
+        const prices = (d.drops || []).map((x) => Number(x.price))
+        setBoxFrom(prices.length ? Math.min(...prices) : null)
+      })
+      .catch(() => {})
+  }, [])
+  const boxLabel = `🎁 Surprise Box${boxFrom != null ? ` $${boxFrom.toFixed(2)}` : ''}`
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -30,6 +42,7 @@ export default function Navbar() {
         </Link>
 
         <div className="nav-links">
+          <Link href="/surprise-boxes" className="surprise-tab">{boxLabel}</Link>
           <Link href="/shops" className="nav-link">Browse Shops</Link>
           <Link href="/signup?role=shop_owner" className="nav-link">For Shops</Link>
           <Link href="/signup?role=driver" className="nav-link">Become a Driver</Link>
@@ -196,6 +209,8 @@ export default function Navbar() {
           )}
         </div>
 
+        <Link href="/surprise-boxes" className="surprise-tab surprise-tab-mobile">{boxLabel}</Link>
+
         <button
           className="mobile-menu-btn"
           onClick={() => setMobileOpen(!mobileOpen)}
@@ -212,6 +227,10 @@ export default function Navbar() {
       </div>
 
       <div className={`mobile-nav ${mobileOpen ? 'open' : ''}`}>
+        <Link href="/surprise-boxes" onClick={() => setMobileOpen(false)}
+          style={{ padding: '0.5rem 0', fontWeight: 700, color: '#FF1493' }}>
+          {boxLabel}
+        </Link>
         <Link href="/shops" onClick={() => setMobileOpen(false)}
           style={{ padding: '0.5rem 0', fontWeight: 500 }}>
           Browse Shops
