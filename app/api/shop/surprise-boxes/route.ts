@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { resolveOwnerShop as getActiveShop } from '@/lib/shop-auth'
-import { refundSquareOrder } from '@/lib/square-refund'
 import { DROP_COLUMNS, shopLocalToISO, shopToday, shopTomorrow } from '@/lib/surprise-boxes'
-import { ensureDailyDrop, type SurpriseSettings } from '@/lib/surprise-boxes-server'
-import { DEFAULT_SHOP_TIMEZONE } from '@/lib/time-format'
+import { applySurpriseAction, type SurpriseSettings } from '@/lib/surprise-boxes-server'
 
 // Shop portal: post and manage Surprise Box drops for the active shop.
 //   GET    → recent drops + the box orders on each
@@ -12,8 +10,7 @@ import { DEFAULT_SHOP_TIMEZONE } from '@/lib/time-format'
 //            repeat: true also saves it as the shop's daily drop (dd_surprise_settings)
 //   PATCH  → { id, action: 'quantity', quantity } | { id, action: 'close' } | { id, action: 'cancel' }
 //            | { id, action: 'window', start: 'HH:MM', end: 'HH:MM' } | { action: 'daily_on' | 'daily_off' }
-
-const ACTIVE_STATUSES = ['pending', 'confirmed', 'preparing', 'ready_for_pickup']
+//            (rules live in applySurpriseAction, shared with the admin page)
 
 async function getShop() {
   const supabase = await createClient()
@@ -139,143 +136,7 @@ export async function PATCH(req: NextRequest) {
   const ctx = await getShop()
   if (!ctx) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const body = await req.json().catch(() => ({}))
-  const now = new Date().toISOString()
-
-  if (body.action === 'daily_off') {
-    await ctx.svc.from('dd_surprise_settings').update({ enabled: false, updated_at: now }).eq('shop_id', ctx.shop.id)
-    return NextResponse.json({ ok: true })
-  }
-  if (body.action === 'daily_on') {
-    const { data: s } = await ctx.svc
-      .from('dd_surprise_settings')
-      .update({ enabled: true, updated_at: now })
-      .eq('shop_id', ctx.shop.id)
-      .select('*')
-      .maybeSingle()
-    if (!s) return NextResponse.json({ error: 'Post boxes once with "Repeat every day" ticked first.' }, { status: 400 })
-    await ensureDailyDrop(ctx.svc, s as SurpriseSettings, ctx.shop.timezone ?? null)
-    return NextResponse.json({ ok: true })
-  }
-
-  const { data: drop } = await ctx.svc
-    .from('dd_surprise_drops')
-    .select(DROP_COLUMNS)
-    .eq('id', body.id)
-    .eq('shop_id', ctx.shop.id)
-    .maybeSingle()
-  if (!drop) return NextResponse.json({ error: 'Drop not found' }, { status: 404 })
-
-  if (body.action === 'quantity') {
-    const quantity = Math.floor(Number(body.quantity))
-    if (drop.status !== 'live') return NextResponse.json({ error: 'This drop is no longer on sale.' }, { status: 400 })
-    if (!(quantity >= 1 && quantity <= 100)) return NextResponse.json({ error: 'Number of boxes must be between 1 and 100.' }, { status: 400 })
-    // Guarded on sold so a sale landing between read and write can't be undercut.
-    const { data, error } = await ctx.svc
-      .from('dd_surprise_drops')
-      .update({ quantity, updated_at: now })
-      .eq('id', drop.id)
-      .lte('sold', quantity)
-      .select(DROP_COLUMNS)
-      .maybeSingle()
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    if (!data) return NextResponse.json({ error: `${drop.sold} boxes are already sold — you can't go below that.` }, { status: 400 })
-    return NextResponse.json({ drop: data })
-  }
-
-  if (body.action === 'window') {
-    // Move the pickup window, same day. Refused once boxes are sold — those
-    // customers paid for the time they were shown. With daily boxes on, the
-    // new time becomes the daily time too.
-    if (drop.status !== 'live') return NextResponse.json({ error: 'This drop is no longer on sale.' }, { status: 400 })
-    if (!/^\d{2}:\d{2}$/.test(body.start ?? '') || !/^\d{2}:\d{2}$/.test(body.end ?? '')) {
-      return NextResponse.json({ error: 'Choose a pickup start and end time.' }, { status: 400 })
-    }
-    const tz = ctx.shop.timezone ?? null
-    const day = new Date(drop.pickup_start).toLocaleDateString('en-CA', { timeZone: tz || DEFAULT_SHOP_TIMEZONE })
-    const pickupStart = shopLocalToISO(day, body.start, tz)
-    const pickupEnd = shopLocalToISO(day, body.end, tz)
-    if (new Date(pickupEnd) <= new Date(pickupStart)) {
-      return NextResponse.json({ error: 'Pickup must end after it starts.' }, { status: 400 })
-    }
-    if (new Date(pickupEnd).getTime() <= Date.now() + 15 * 60 * 1000) {
-      return NextResponse.json({ error: 'The pickup window must end at least 15 minutes from now.' }, { status: 400 })
-    }
-    const { data, error } = await ctx.svc
-      .from('dd_surprise_drops')
-      .update({ pickup_start: pickupStart, pickup_end: pickupEnd, updated_at: now })
-      .eq('id', drop.id)
-      .eq('sold', 0)
-      .select(DROP_COLUMNS)
-      .maybeSingle()
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    if (!data) {
-      return NextResponse.json({
-        error: 'Boxes are already reserved for this pickup time, so it can\'t be moved. Stop this day and post new boxes instead.',
-      }, { status: 400 })
-    }
-    await ctx.svc
-      .from('dd_surprise_settings')
-      .update({ start_time: `${body.start}:00`, end_time: `${body.end}:00`, updated_at: now })
-      .eq('shop_id', ctx.shop.id)
-      .eq('enabled', true)
-    return NextResponse.json({ drop: data })
-  }
-
-  if (body.action === 'close') {
-    // Stop selling; boxes already sold stay sold and get picked up as normal.
-    const { data, error } = await ctx.svc
-      .from('dd_surprise_drops')
-      .update({ status: 'closed', updated_at: now })
-      .eq('id', drop.id)
-      .eq('status', 'live')
-      .select(DROP_COLUMNS)
-      .maybeSingle()
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    return NextResponse.json({ drop: data ?? drop })
-  }
-
-  if (body.action === 'cancel') {
-    // Stop selling AND refund every buyer in full.
-    await ctx.svc.from('dd_surprise_drops').update({ status: 'cancelled', updated_at: now }).eq('id', drop.id)
-
-    const { data: orders } = await ctx.svc
-      .from('dd_orders')
-      .select('id, total, refund_amount, payment_id, payment_method')
-      .eq('surprise_drop_id', drop.id)
-      .in('status', ACTIVE_STATUSES)
-
-    const failed: string[] = []
-    for (const o of orders || []) {
-      const refundable = money(Number(o.total || 0) - Number(o.refund_amount || 0))
-      if (refundable > 0 && o.payment_id && o.payment_method === 'square') {
-        const r = await refundSquareOrder({
-          orderId: o.id,
-          paymentId: o.payment_id,
-          amountCents: Math.round(refundable * 100),
-          reason: 'Surprise Boxes cancelled by the shop',
-          idempotencyKey: `surprise-cancel-${o.id}`,
-        })
-        if (!r.success) { failed.push(o.id); continue }
-      }
-      await ctx.svc
-        .from('dd_orders')
-        .update({
-          status: 'cancelled',
-          cancellation_reason: 'Surprise Boxes cancelled by the shop',
-          refund_amount: money(Number(o.refund_amount || 0) + Math.max(refundable, 0)),
-          refunded_at: now,
-          updated_at: now,
-        })
-        .eq('id', o.id)
-    }
-    if (failed.length) {
-      console.error('[surprise-boxes] refund failed on cancel', { dropId: drop.id, failed })
-      return NextResponse.json({
-        error: `Cancelled, but ${failed.length} refund${failed.length > 1 ? 's' : ''} did not go through. Tap Cancel again to retry, or contact DonutDash support.`,
-      }, { status: 502 })
-    }
-    return NextResponse.json({ ok: true, refunded: (orders || []).length })
-  }
-
-  return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
+  const r = await applySurpriseAction(ctx.svc, ctx.shop as { id: string; timezone?: string | null }, body)
+  return NextResponse.json(r.body, { status: r.status })
 }
+
