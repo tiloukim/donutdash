@@ -166,6 +166,40 @@ export default function AdminDevices() {
     }
   }
 
+  // Push the newest released build. The register picks the command up on its
+  // next heartbeat (~45s) and installs as soon as its cart is empty; it then
+  // restarts, signing the cashier out. Registers also update nightly by
+  // themselves (00:00–04:00), so this is for "now", not "eventually".
+  async function queueUpdate(targets: Device[]): Promise<number> {
+    let ok = 0
+    for (const d of targets) {
+      try {
+        const res = await fetch('/api/pos/device-command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ shop_id: d.shop_id, device_id: d.device_id, command: 'update' }),
+        })
+        if (res.ok) ok += 1
+      } catch { /* counted as a failure below */ }
+    }
+    return ok
+  }
+
+  async function update(d: Device) {
+    const who = d.register_label || `Register ${shortId(d.device_id)}`
+    if (!confirm(`Update ${who} to the newest released build? It installs within ~1 min (after any sale in progress) and restarts, signing the cashier out.`)) return
+    const ok = await queueUpdate([d])
+    alert(ok ? `Update queued for ${who}.` : `Couldn't queue the update for ${who}.`)
+  }
+
+  async function updateAll() {
+    const targets = devices.filter((d) => d.online)
+    if (targets.length === 0) { alert('No registers are online right now.'); return }
+    if (!confirm(`Update all ${targets.length} online register(s) to the newest released build? Each installs within ~1 min (after any sale in progress) and restarts, signing its cashier out.`)) return
+    const ok = await queueUpdate(targets)
+    alert(`Update queued for ${ok} of ${targets.length} register(s).` + (ok < targets.length ? ' Some failed — try those individually.' : ''))
+  }
+
   return (
     <div style={{ maxWidth: 900, margin: '0 auto', padding: '8px 0 48px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
@@ -177,6 +211,16 @@ export default function AdminDevices() {
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            onClick={() => void updateAll()}
+            title="Install the newest released build on every online register"
+            style={{
+              background: '#FF1493', color: '#fff', border: 'none', borderRadius: 8,
+              padding: '7px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer',
+            }}
+          >
+            Update all
+          </button>
           <button
             onClick={() => setShowOffline((v) => !v)}
             style={{
@@ -349,6 +393,16 @@ export default function AdminDevices() {
                   <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 2 }}>
                     seen {timeAgo(d.last_seen_at)}
                   </div>
+                  <button
+                    onClick={() => void update(d)}
+                    title="Install the newest released build within ~1 min"
+                    style={{
+                      marginTop: 8, marginRight: 6, background: '#fff', color: '#BE185D', border: '1px solid #F9A8D4',
+                      borderRadius: 8, padding: '4px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer',
+                    }}
+                  >
+                    Update
+                  </button>
                   <button
                     onClick={() => void reboot(d)}
                     title="Queue a reboot — Device Owner (kiosk) devices only"

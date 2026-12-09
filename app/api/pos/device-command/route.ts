@@ -6,7 +6,9 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 // shop-scoped auth as the rest of /api/pos/* — admin/manager, or the shop
 // owner. Only whitelisted commands are accepted.
 
-const ALLOWED = new Set(['reboot'])
+// 'update': install the newest released APK build as soon as the register's
+// cart is empty (POS useAutoUpdate). Registers also check nightly on their own.
+const ALLOWED = new Set(['reboot', 'update'])
 
 async function authorizeForShop(shopId: string) {
   const auth = await createClient()
