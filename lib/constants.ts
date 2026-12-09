@@ -13,6 +13,15 @@
 export const SERVICE_FEE_RATE = 0.10
 
 export const SHOP_COMMISSION_RATE = 0.20
+
+// Which online orders are finished and owed to the shop: delivered, collected
+// at the counter, or a Surprise Box no-show the shop keeps. Pickup orders end
+// at picked_up — but delivery orders pass through picked_up (driver has it)
+// on the way to delivered, so picked_up only counts for pickups. Payouts used
+// to count 'delivered' alone, so collected pickup orders were never paid.
+// PostgREST or-filter: use as `.or(SHOP_PAYABLE_ORDER_FILTER)` on dd_orders.
+export const SHOP_PAYABLE_ORDER_FILTER =
+  'status.eq.delivered,status.eq.no_show,and(status.eq.picked_up,fulfillment_type.eq.pickup)'
 // Bounds for per-shop commission rate (admin can grant lower rates as exceptions).
 export const MIN_COMMISSION_RATE = 0.15
 export const MAX_COMMISSION_RATE = 0.30

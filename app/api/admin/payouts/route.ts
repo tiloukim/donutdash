@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { canAccessAdminPortal } from '@/lib/admin-auth'
-import { BASE_DELIVERY_PAY, PER_MILE_PAY, resolveCommissionRate } from '@/lib/constants'
+import { BASE_DELIVERY_PAY, PER_MILE_PAY, resolveCommissionRate, SHOP_PAYABLE_ORDER_FILTER } from '@/lib/constants'
 
 export async function GET(req: NextRequest) {
   const supabase = await createClient()
@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
   // 100%) and shouldn't appear in shop payout calculations.
   let ordersQuery = svc.from('dd_orders')
     .select('id, subtotal, delivery_fee, service_fee, tip, total, commission_pct, refund_amount, shop_id, created_at, shop:dd_shops!shop_id(id, name)')
-    .eq('status', 'delivered')
+    .or(SHOP_PAYABLE_ORDER_FILTER)
     .in('order_type', ['delivery', 'pickup'])
   if (startDate) ordersQuery = ordersQuery.gte('created_at', startDate)
   const { data: orders } = await ordersQuery

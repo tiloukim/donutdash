@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
-import { BASE_DELIVERY_PAY, PER_MILE_PAY, resolveCommissionRate, isDriverPayoutExcluded } from '@/lib/constants'
+import { BASE_DELIVERY_PAY, PER_MILE_PAY, resolveCommissionRate, isDriverPayoutExcluded, SHOP_PAYABLE_ORDER_FILTER } from '@/lib/constants'
 import { notifyAdmins } from '@/lib/sms'
 import { notifyPayoutBatchReady } from '@/lib/payout-week'
 
@@ -152,7 +152,7 @@ export async function POST(req: NextRequest) {
     // Fetch delivered orders for this week
     const { data: orders } = await svc.from('dd_orders')
       .select('id, subtotal, total, refund_amount, shop_id, tip, status, commission_pct')
-      .eq('status', 'delivered')
+      .or(SHOP_PAYABLE_ORDER_FILTER)
       // POS walk-ins are cash the shop already has in the drawer; paying them
       // out again would hand the shop its own money a second time. The cron
       // and lib/payout-week.ts have always filtered these — this route did

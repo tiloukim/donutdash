@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
-import { BASE_DELIVERY_PAY, PER_MILE_PAY, resolveCommissionRate, isDriverPayoutExcluded } from '@/lib/constants'
+import { BASE_DELIVERY_PAY, PER_MILE_PAY, resolveCommissionRate, isDriverPayoutExcluded, SHOP_PAYABLE_ORDER_FILTER } from '@/lib/constants'
 import { notifyAdmins } from '@/lib/sms'
 import { notifyPayoutBatchReady } from '@/lib/payout-week'
 
@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
     // need same-batch reconciliation.
     const { data: orders } = await svc.from('dd_orders')
       .select('id, subtotal, total, refund_amount, shop_id, tip, status, commission_pct')
-      .eq('status', 'delivered')
+      .or(SHOP_PAYABLE_ORDER_FILTER)
       .in('order_type', ['delivery', 'pickup'])
       .gte('created_at', weekStart.toISOString())
       .lte('created_at', weekEnd.toISOString())

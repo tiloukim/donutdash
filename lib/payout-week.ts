@@ -1,4 +1,4 @@
-import { BASE_DELIVERY_PAY, PER_MILE_PAY, resolveCommissionRate, isDriverPayoutExcluded } from '@/lib/constants'
+import { BASE_DELIVERY_PAY, PER_MILE_PAY, resolveCommissionRate, isDriverPayoutExcluded, SHOP_PAYABLE_ORDER_FILTER } from '@/lib/constants'
 
 /**
  * The Mon–Sun window the weekly payout batch covers, and what it will pay.
@@ -55,7 +55,7 @@ export async function computeWeeklyPayouts(
 ): Promise<PayoutTotals> {
   const { data: orders } = await svc.from('dd_orders')
     .select('id, subtotal, total, refund_amount, shop_id, tip, status, commission_pct')
-    .eq('status', 'delivered')
+    .or(SHOP_PAYABLE_ORDER_FILTER)
     .in('order_type', ['delivery', 'pickup'])
     .gte('created_at', window.weekStart.toISOString())
     .lte('created_at', window.weekEnd.toISOString())

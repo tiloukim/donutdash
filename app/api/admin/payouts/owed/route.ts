@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { canAccessAdminPortal, isAdmin } from '@/lib/admin-auth'
-import { BASE_DELIVERY_PAY, PER_MILE_PAY } from '@/lib/constants'
+import { BASE_DELIVERY_PAY, PER_MILE_PAY, SHOP_PAYABLE_ORDER_FILTER } from '@/lib/constants'
 
 export const dynamic = 'force-dynamic'
 
@@ -79,7 +79,7 @@ export async function GET() {
   // pattern, shop_owner side of the same payout tables).
   const { data: ordersForShop } = await svc.from('dd_orders')
     .select('subtotal, total, refund_amount, commission_pct, shop_id')
-    .eq('status', 'delivered')
+    .or(SHOP_PAYABLE_ORDER_FILTER)
     .in('order_type', ['delivery', 'pickup'])
   const totalShopEarned = (ordersForShop ?? []).reduce((sum, o) => {
     const subtotal = Number(o.subtotal || 0)
