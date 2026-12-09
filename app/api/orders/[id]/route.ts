@@ -127,7 +127,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         idempotencyKey: `refund-customer-cancel-${id}`,
       })
       if (result.success) {
-        await svc.from('dd_orders').update({ refund_amount: Number(currentOrder.total) }).eq('id', id)
+        await svc.from('dd_orders').update({ refund_amount: Number(currentOrder.total), refunded_at: new Date().toISOString() }).eq('id', id)
       } else {
         console.error('[orders] customer-cancel refund failed — reconcile', id, result.error)
       }

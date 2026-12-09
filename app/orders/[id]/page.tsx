@@ -431,6 +431,24 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
       }}>
         <div style={{ fontSize: 32, marginBottom: 8 }}>{statusInfo.icon}</div>
         <div style={{ fontSize: 18, fontWeight: 700, color: statusInfo.color }}>{statusInfo.label}</div>
+        {order.status === 'cancelled' && (
+          <div style={{ fontSize: 14, color: '#374151', marginTop: 8, lineHeight: 1.5 }}>
+            {Number(order.refund_amount) > 0 ? (
+              <>
+                ✅ <strong>${Number(order.refund_amount).toFixed(2)} refunded</strong> to your card.
+                <br />
+                <span style={{ fontSize: 12.5, color: '#6B7280' }}>It can take 5–10 business days to show on your statement.</span>
+              </>
+            ) : order.payment_id ? (
+              <span style={{ fontSize: 13, color: '#6B7280' }}>Your refund is being processed.</span>
+            ) : (
+              <span style={{ fontSize: 13, color: '#6B7280' }}>You were not charged.</span>
+            )}
+            {order.cancellation_reason && (
+              <div style={{ fontSize: 12.5, color: '#6B7280', marginTop: 4 }}>Reason: {order.cancellation_reason}</div>
+            )}
+          </div>
+        )}
         {order.status === 'delivered' ? (
           <div style={{
             display: 'inline-block', marginTop: 8, padding: '6px 16px',
@@ -776,7 +794,9 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
             </div>
           )}
           <div style={{ fontSize: 12, color: '#92400E', marginTop: 8, fontWeight: 600 }}>
-            {isSurpriseBox
+            {order.status === 'cancelled'
+              ? 'This order was cancelled.'
+              : isSurpriseBox
               ? order.status === 'picked_up'
                 ? 'Enjoy your Surprise Box!'
                 : boxDrop?.pickup_start
