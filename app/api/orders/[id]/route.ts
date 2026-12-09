@@ -19,7 +19,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const { data: order } = await svc
     .from('dd_orders')
-    .select('*, dd_order_items(*), shop:dd_shops(name, address, city, lat, lng, phone), delivery:dd_deliveries(delivery_photo_url, pickup_photo_url)')
+    .select('*, dd_order_items(*), shop:dd_shops(name, address, city, lat, lng, phone, timezone), delivery:dd_deliveries(delivery_photo_url, pickup_photo_url), surprise_drop:dd_surprise_drops(pickup_start, pickup_end)')
     .eq('id', id)
     .single()
 

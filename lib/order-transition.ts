@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { assignNextDriver } from '@/lib/delivery-assignment'
 import { haversineDistance } from '@/lib/osrm'
-import { sendOrderEmail, buildOrderEmailHtml } from '@/lib/sms'
+import { sendOrderEmail, buildOrderEmailHtml, sendSMS } from '@/lib/sms'
 import { sendPushToUser } from '@/lib/push-server'
 import { refundSquareOrder } from '@/lib/square-refund'
 import { getPayConfig } from '@/lib/pay-config'
@@ -56,9 +56,13 @@ export async function applyOrderTransition({
 }): Promise<TransitionResult> {
   const order_id = order.id as string
 
-  // Validate status transition
+  // Validate status transition. A Surprise Box is packed while the customer
+  // waits, so the register closes it in one tap from any active state.
   const allowed = ALLOWED_TRANSITIONS[order.status]
-  if (!allowed || !allowed.includes(status)) {
+  const boxHandover =
+    status === 'picked_up' && !!order.surprise_drop_id &&
+    ['confirmed', 'preparing', 'ready_for_pickup'].includes(order.status)
+  if (!boxHandover && (!allowed || !allowed.includes(status))) {
     return { error: `Cannot transition from '${order.status}' to '${status}'`, status: 400 }
   }
 
@@ -102,8 +106,28 @@ export async function applyOrderTransition({
 
   if (error) return { error: error.message, status: 500 }
 
+  // Surprise Box handed over: tell the customer by text and email. Uses the
+  // phone and email on the order, which guests have (their account email is
+  // a placeholder), instead of the generic status email below.
+  if (boxHandover) {
+    const { data: shopInfo } = await svc.from('dd_shops').select('name').eq('id', order.shop_id).single()
+    const sName = shopInfo?.name || 'the shop'
+    const code = order.short_code ? `#${order.short_code}` : `#${order_id.slice(0, 8).toUpperCase()}`
+    if (order.customer_phone) {
+      sendSMS(order.customer_phone, `DonutDash: Your Surprise Box from ${sName} (${code}) has been picked up. Enjoy! 🍩`).catch(() => {})
+    }
+    if (order.customer_email) {
+      const html = buildOrderEmailHtml(
+        order_id,
+        'Surprise Box picked up — enjoy!',
+        `Your Surprise Box from ${sName} has been picked up. Thanks for saving good donuts from going to waste!`,
+      )
+      sendOrderEmail(order.customer_email, `Surprise Box picked up - DonutDash ${code}`, html).catch(() => {})
+    }
+  }
+
   // Send status update email to customer (fire and forget)
-  {
+  if (!boxHandover) {
     const { data: customer } = await svc
       .from('dd_users')
       .select('email')

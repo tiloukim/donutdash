@@ -6,6 +6,8 @@ import dynamic from 'next/dynamic'
 import ChatBox from '@/components/ChatBox'
 import DriverAvatar from '@/components/DriverAvatar'
 import CallButton from '@/components/CallButton'
+import SlideToCollect from '@/components/SlideToCollect'
+import { formatPickupWindow } from '@/lib/surprise-boxes'
 
 const DeliveryMap = dynamic(() => import('@/components/DeliveryMap'), { ssr: false })
 
@@ -366,8 +368,26 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
     </div>
   )
 
-  const statusInfo = STATUS_LABELS[order.status] || STATUS_LABELS.pending
+  const isSurpriseBox = !!order.surprise_drop_id
+  const boxDrop = Array.isArray(order.surprise_drop) ? order.surprise_drop[0] : order.surprise_drop
+  const statusInfo =
+    isSurpriseBox && order.status === 'picked_up' ? { label: 'Collected', color: '#10B981', icon: '✅' }
+    : isSurpriseBox && order.status === 'no_show' ? { label: 'Not collected', color: '#6B7280', icon: '⌛' }
+    : STATUS_LABELS[order.status] || STATUS_LABELS.pending
   const isPickup = order.fulfillment_type === 'pickup'
+  const boxActive = isSurpriseBox && ['confirmed', 'preparing', 'ready_for_pickup'].includes(order.status)
+  // Matches the server: sliding opens an hour before the pickup window.
+  const boxSlideOpen = !boxDrop?.pickup_start || Date.now() >= new Date(boxDrop.pickup_start).getTime() - 60 * 60 * 1000
+  const collectBox = async () => {
+    const res = await fetch(`/api/orders/${order.id}/collect`, { method: 'POST' })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      alert(data.error || 'Could not confirm pickup. Please show your order number at the counter.')
+      throw new Error('collect failed')
+    }
+    prevStatusRef.current = 'picked_up'
+    setOrder((o: any) => ({ ...o, status: 'picked_up', updated_at: new Date().toISOString() }))
+  }
   const shopLat = order.shop?.lat
   const shopLng = order.shop?.lng
   // Customer sees driver map only from picked_up onwards, and never on pickup orders
@@ -439,6 +459,55 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
           </div>
         ) : null}
       </div>
+
+      {/* Surprise Box handover — the customer slides at the counter, the
+          staff see the screen turn green. */}
+      {isSurpriseBox && (boxActive || order.status === 'picked_up') && (
+        <div style={{
+          borderRadius: 16, padding: 20, marginBottom: 20, textAlign: 'center',
+          background: order.status === 'picked_up' ? '#10B981' : '#FFF0F7',
+          border: order.status === 'picked_up' ? 'none' : '2px solid #FFD1E8',
+          color: order.status === 'picked_up' ? 'white' : '#1A1A2E',
+        }}>
+          {order.status === 'picked_up' ? (
+            <>
+              <div style={{ fontSize: 56, lineHeight: 1 }}>✅</div>
+              <div style={{ fontSize: 26, fontWeight: 800, marginTop: 8 }}>Collected</div>
+              <div style={{ fontSize: 34, fontWeight: 900, letterSpacing: 1, marginTop: 6 }}>
+                #{order.short_code || id.slice(0, 8).toUpperCase()}
+              </div>
+              <div style={{ fontSize: 14, marginTop: 6, opacity: 0.9 }}>
+                {order.shop?.name} · {new Date(order.updated_at || Date.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+              </div>
+              <div style={{ fontSize: 15, fontWeight: 600, marginTop: 10 }}>Enjoy your donuts! 🍩</div>
+            </>
+          ) : (
+            <>
+              <div style={{ fontSize: 13, fontWeight: 800, color: '#FF1493', letterSpacing: 0.4 }}>🎁 SURPRISE BOX</div>
+              <div style={{ fontSize: 30, fontWeight: 900, letterSpacing: 1, margin: '6px 0' }}>
+                #{order.short_code || id.slice(0, 8).toUpperCase()}
+              </div>
+              {boxDrop?.pickup_start && (
+                <div style={{ fontSize: 14, color: '#555', marginBottom: 14 }}>
+                  Pick up at {order.shop?.name} · {formatPickupWindow(boxDrop.pickup_start, boxDrop.pickup_end, order.shop?.timezone)}
+                </div>
+              )}
+              {boxSlideOpen ? (
+                <>
+                  <SlideToCollect onComplete={collectBox} />
+                  <div style={{ fontSize: 12.5, color: '#777', marginTop: 10 }}>
+                    At the counter, slide in front of the staff when you get your box.
+                  </div>
+                </>
+              ) : (
+                <div style={{ fontSize: 13, color: '#777' }}>
+                  &ldquo;Slide to collect&rdquo; opens an hour before your pickup time.
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {/* Adjusted Order — Confirm or Cancel */}
       {order.status === 'adjusted' && (
