@@ -502,11 +502,17 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
                   </div>
                 </>
               ) : boxBeforeWindow ? (
-                <div style={{ fontSize: 13, color: '#777' }}>
-                  &ldquo;Slide to collect&rdquo; opens at{' '}
-                  {new Date(boxDrop.pickup_start).toLocaleTimeString('en-US', { timeZone: order.shop?.timezone || undefined, hour: 'numeric', minute: '2-digit' })}
-                  , when pickup starts.
-                </div>
+                <>
+                  {/* Shown greyed out so the customer knows where to slide when they arrive. */}
+                  <SlideToCollect
+                    disabled
+                    label={`Opens at ${new Date(boxDrop.pickup_start).toLocaleTimeString('en-US', { timeZone: order.shop?.timezone || undefined, hour: 'numeric', minute: '2-digit' })}`}
+                    onComplete={() => {}}
+                  />
+                  <div style={{ fontSize: 12.5, color: '#777', marginTop: 10 }}>
+                    At the counter, slide in front of the staff once pickup starts.
+                  </div>
+                </>
               ) : (
                 <div style={{ fontSize: 13, color: '#777' }}>
                   The pickup time for this box has ended.
