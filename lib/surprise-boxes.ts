@@ -27,6 +27,7 @@ export interface PublicSurpriseDrop extends SurpriseDrop {
   left: number
   shop: {
     id: string; name: string; slug: string; city: string | null; address: string | null
+    state?: string | null; zip?: string | null
     image_url: string | null; timezone: string | null; tax_rate: number | null
     lat: number | null; lng: number | null
   }

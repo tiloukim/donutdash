@@ -16,9 +16,12 @@ function milesBetween(aLat: number, aLng: number, bLat: number, bLng: number): n
   return 2 * R * Math.asin(Math.sqrt(h))
 }
 
-/** Google Maps directions to the shop — by address, falling back to coordinates. */
+/** Google Maps directions to the shop — full address (with state, so "Flint"
+ *  isn't read as Flint, MI), falling back to coordinates. */
 function directionsUrl(d: PublicSurpriseDrop): string {
-  const place = [d.shop.address, d.shop.city].filter(Boolean).join(', ')
+  const place = d.shop.address
+    ? [d.shop.address, d.shop.city, [d.shop.state, d.shop.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+    : ''
   const dest = place || (d.shop.lat != null && d.shop.lng != null ? `${d.shop.lat},${d.shop.lng}` : d.shop.name)
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`
 }
