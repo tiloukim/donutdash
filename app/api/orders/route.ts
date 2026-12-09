@@ -39,7 +39,13 @@ export async function GET() {
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
-    return NextResponse.json({ orders: orders || [] })
+    // A declined card never became an order — checkout marks the attempt
+    // cancelled/"Payment declined" with no payment — so it would only show
+    // the customer a "Cancelled" they never did.
+    const real = (orders || []).filter(
+      (o) => !(o.status === 'cancelled' && o.cancellation_reason === 'Payment declined' && !o.payment_id),
+    )
+    return NextResponse.json({ orders: real })
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
