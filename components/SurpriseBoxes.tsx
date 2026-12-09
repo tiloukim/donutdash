@@ -199,3 +199,24 @@ export default function SurpriseBoxesRow({ shopId, title }: { shopId?: string; t
     </section>
   )
 }
+
+/** Pulsing "🎁 Surprise Box $5.99" link to /surprise-boxes, priced from the
+ *  cheapest box on sale. Renders nothing while no shop has boxes. */
+export function SurpriseBoxPill({ style }: { style?: React.CSSProperties }) {
+  const [from, setFrom] = useState<number | null>(null)
+  useEffect(() => {
+    fetch('/api/surprise-boxes')
+      .then((r) => (r.ok ? r.json() : { drops: [] }))
+      .then((d: { drops?: { price: number }[] }) => {
+        const prices = (d.drops || []).map((x) => Number(x.price))
+        setFrom(prices.length ? Math.min(...prices) : null)
+      })
+      .catch(() => {})
+  }, [])
+  if (from == null) return null
+  return (
+    <Link href="/surprise-boxes" className="surprise-tab" style={style}>
+      🎁 Surprise Box ${from.toFixed(2)}
+    </Link>
+  )
+}

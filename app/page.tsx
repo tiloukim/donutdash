@@ -13,7 +13,7 @@ import DonutIcon from '@/components/DonutIcon'
 import { estimateDeliveryEta, DEFAULT_ETA_LABEL } from '@/lib/eta'
 import { captureUtm, track } from '@/lib/analytics'
 import RunningDonut from '@/components/RunningDonut'
-import SurpriseBoxesRow from '@/components/SurpriseBoxes'
+import SurpriseBoxesRow, { SurpriseBoxPill } from '@/components/SurpriseBoxes'
 
 function PromoBannerCarousel({ banners }: { banners: { title: string; subtitle: string; bg: string; emoji?: string; icon?: React.ReactNode; image?: string | null; href?: string; sponsored?: boolean }[] }) {
   const [active, setActive] = useState(0)
@@ -550,9 +550,10 @@ export default function HomePage() {
           )}
         </div>
 
-        {/* Live trust stats — light variant */}
-        {heroStats.length > 0 && (
-          <div style={{ display: 'flex', gap: '8px', padding: '0 20px', marginBottom: '14px', flexWrap: 'wrap' }}>
+        {/* Live trust stats — light variant, led by the Surprise Box pill */}
+        {(
+          <div style={{ display: 'flex', gap: '8px', padding: '0 20px', marginBottom: '14px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <SurpriseBoxPill style={{ fontSize: '0.8rem', padding: '5px 12px' }} />
             {heroStats.map((st, i) => (
               <div key={i} style={{
                 display: 'flex', alignItems: 'center', gap: '5px',
