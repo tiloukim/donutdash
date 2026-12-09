@@ -3,18 +3,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
-import { DistancePill, SurpriseBoxCard, useBoxDistances } from '@/components/SurpriseBoxes'
+import { SurpriseBoxCard, useBoxDistances } from '@/components/SurpriseBoxes'
 import type { PublicSurpriseDrop } from '@/lib/surprise-boxes'
-
-/** Google Maps directions to the shop — full address (with state, so "Flint"
- *  isn't read as Flint, MI), falling back to coordinates. */
-function directionsUrl(d: PublicSurpriseDrop): string {
-  const place = d.shop.address
-    ? [d.shop.address, d.shop.city, [d.shop.state, d.shop.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')
-    : ''
-  const dest = place || (d.shop.lat != null && d.shop.lng != null ? `${d.shop.lat},${d.shop.lng}` : d.shop.name)
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`
-}
 
 // Every shop with Surprise Boxes on sale, nearest first once the browser
 // shares a location; soonest pickup first until then.
@@ -96,21 +86,7 @@ export default function SurpriseBoxesPage() {
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
               {sorted.map(({ drop, dist }) => (
-                <div key={drop.id}>
-                  <SurpriseBoxCard drop={drop} showShop />
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 4px 0' }}>
-                    {dist && <DistancePill distance={dist} />}
-                    {/* Opens Google Maps (app or web) with directions to the shop. */}
-                    <a
-                      href={directionsUrl(drop)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ fontSize: 14, color: '#1A73E8', fontWeight: 600, textDecoration: 'underline', lineHeight: 1.35 }}
-                    >
-                      📍 {drop.shop.address ? `${drop.shop.address}, ` : ''}{drop.shop.city ?? ''} — Directions
-                    </a>
-                  </div>
-                </div>
+                <SurpriseBoxCard key={drop.id} drop={drop} showShop distance={dist} />
               ))}
             </div>
           )}

@@ -87,18 +87,47 @@ export function useBoxDistances(drops: PublicSurpriseDrop[] | null, { ask }: { a
   return { located: !!here, locating, locate, distanceFor }
 }
 
-/** Big pink distance badge: "🚗 13 mi · 18 min" or "📍 You're here". */
-export function DistancePill({ distance, small }: { distance: BoxDistance; small?: boolean }) {
-  const { miles, minutes, exact, here } = distance
+/** "17125 FM 344 West, Flint, TX 75762" — with state, so Google Maps doesn't
+ *  read "Flint" as Flint, MI. */
+export function shopAddressLine(d: PublicSurpriseDrop): string {
+  return [d.shop.address, d.shop.city, [d.shop.state, d.shop.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')
+}
+
+/** Google Maps directions to the shop — by address, falling back to coordinates. */
+export function directionsUrl(d: PublicSurpriseDrop): string {
+  const place = d.shop.address ? shopAddressLine(d) : ''
+  const dest = place || (d.shop.lat != null && d.shop.lng != null ? `${d.shop.lat},${d.shop.lng}` : d.shop.name)
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`
+}
+
+/**
+ * Pink distance badge — "🚗 13 mi · 18 min ›", "📍 You're here", or
+ * "🧭 Directions" before the location is known. Tapping it opens Google Maps
+ * directions. It sits inside the card's link, so it is a button that opens the
+ * map itself rather than a nested <a>.
+ */
+export function DistancePill({ drop, distance, small }: { drop: PublicSurpriseDrop; distance?: BoxDistance | null; small?: boolean }) {
   return (
-    <span style={{
-      flexShrink: 0, background: '#FF1493', color: 'white', fontWeight: 800,
-      fontSize: small ? 13 : 15, padding: small ? '4px 10px' : '5px 12px', borderRadius: 999, whiteSpace: 'nowrap',
-    }}>
-      {here
-        ? '📍 You\'re here'
-        : <>🚗 {exact ? '' : '~'}{miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi{minutes != null ? ` · ${Math.max(1, Math.round(minutes))} min` : ''}</>}
-    </span>
+    <button
+      type="button"
+      onClick={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        window.open(directionsUrl(drop), '_blank', 'noopener,noreferrer')
+      }}
+      aria-label={`Directions to ${drop.shop.name}`}
+      style={{
+        flexShrink: 0, background: '#FF1493', color: 'white', fontWeight: 800, border: 'none', cursor: 'pointer',
+        fontSize: small ? 13 : 15, padding: small ? '5px 11px' : '6px 13px', borderRadius: 999, whiteSpace: 'nowrap',
+        fontFamily: 'inherit',
+      }}
+    >
+      {!distance
+        ? '🧭 Directions'
+        : distance.here
+          ? '📍 You\'re here'
+          : <>🚗 {distance.exact ? '' : '~'}{distance.miles < 10 ? distance.miles.toFixed(1) : Math.round(distance.miles)} mi{distance.minutes != null ? ` · ${Math.max(1, Math.round(distance.minutes))} min` : ''} ›</>}
+    </button>
   )
 }
 
@@ -122,6 +151,14 @@ export function SurpriseBoxCard({ drop, showShop, distance }: { drop: PublicSurp
             : 'linear-gradient(135deg, #FF1493 0%, #FF69B4 100%)',
         }} />
       )}
+      {showShop && drop.shop.address && (
+        <div style={{
+          fontSize: 12.5, color: '#555', padding: '8px 16px 0', lineHeight: 1.35,
+          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+        }}>
+          📍 {shopAddressLine(drop)}
+        </div>
+      )}
       <div style={{ padding: '14px 16px' }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: '#FF1493', letterSpacing: 0.3 }}>
           🎁 SURPRISE BOX{showShop ? ` · ${drop.shop.name}` : ''}
@@ -138,9 +175,9 @@ export function SurpriseBoxCard({ drop, showShop, distance }: { drop: PublicSurp
         <div style={{ fontSize: 13, color: '#555', marginTop: 8 }}>
           🕒 Pick up {formatPickupWindow(drop.pickup_start, drop.pickup_end, drop.shop.timezone)}
         </div>
-        {distance && (
-          <div style={{ marginTop: 8 }}>
-            <DistancePill distance={distance} small />
+        {showShop && (
+          <div style={{ marginTop: 10 }}>
+            <DistancePill drop={drop} distance={distance} small />
           </div>
         )}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
