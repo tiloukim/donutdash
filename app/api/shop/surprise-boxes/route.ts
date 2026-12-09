@@ -3,11 +3,14 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { resolveOwnerShop as getActiveShop } from '@/lib/shop-auth'
 import { refundSquareOrder } from '@/lib/square-refund'
 import { DROP_COLUMNS, shopLocalToISO, shopToday, shopTomorrow } from '@/lib/surprise-boxes'
+import { ensureDailyDrop, type SurpriseSettings } from '@/lib/surprise-boxes-server'
 
 // Shop portal: post and manage Surprise Box drops for the active shop.
 //   GET    → recent drops + the box orders on each
-//   POST   → post a new drop { price, worth?, quantity, day: 'today' | 'tomorrow', start: 'HH:MM', end: 'HH:MM', note? }
+//   POST   → post a new drop { price, worth?, quantity, day: 'today' | 'tomorrow', start: 'HH:MM', end: 'HH:MM', note?, repeat? }
+//            repeat: true also saves it as the shop's daily drop (dd_surprise_settings)
 //   PATCH  → { id, action: 'quantity', quantity } | { id, action: 'close' } | { id, action: 'cancel' }
+//            | { action: 'daily_off' }
 
 const ACTIVE_STATUSES = ['pending', 'confirmed', 'preparing', 'ready_for_pickup']
 
@@ -47,7 +50,14 @@ export async function GET() {
         .order('created_at', { ascending: true })
     : { data: [] }
 
+  const { data: settings } = await ctx.svc
+    .from('dd_surprise_settings')
+    .select('*')
+    .eq('shop_id', ctx.shop.id)
+    .maybeSingle()
+
   return NextResponse.json({
+    settings: settings ?? null,
     shop: { id: ctx.shop.id, name: ctx.shop.name, timezone: ctx.shop.timezone ?? null },
     today: shopToday(ctx.shop.timezone),
     drops: drops || [],
@@ -84,6 +94,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'The pickup window must end at least 15 minutes from now.' }, { status: 400 })
   }
 
+  // Repeat every day: save it as the standing drop the cron re-posts. Turning
+  // repeat off on a one-off post turns daily boxes off.
+  const settings: SurpriseSettings = {
+    shop_id: ctx.shop.id, enabled: !!body.repeat, daily_quantity: quantity, price, worth,
+    start_time: `${body.start}:00`, end_time: `${body.end}:00`, note,
+  }
+  if (body.repeat) {
+    const { error: setErr } = await ctx.svc
+      .from('dd_surprise_settings')
+      .upsert({ ...settings, updated_at: new Date().toISOString() }, { onConflict: 'shop_id' })
+    if (setErr) return NextResponse.json({ error: setErr.message }, { status: 500 })
+  } else {
+    await ctx.svc.from('dd_surprise_settings').update({ enabled: false, updated_at: new Date().toISOString() }).eq('shop_id', ctx.shop.id)
+  }
+
   // One drop on sale at a time keeps the listing and the register simple.
   const { data: live } = await ctx.svc
     .from('dd_surprise_drops')
@@ -93,6 +118,7 @@ export async function POST(req: NextRequest) {
     .gt('pickup_end', new Date().toISOString())
     .limit(1)
   if (live && live.length) {
+    if (body.repeat) return NextResponse.json({ ok: true, savedOnly: true })
     return NextResponse.json({ error: 'You already have Surprise Boxes on sale. Change or close that drop first.' }, { status: 400 })
   }
 
@@ -112,6 +138,23 @@ export async function PATCH(req: NextRequest) {
   const ctx = await getShop()
   if (!ctx) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const body = await req.json().catch(() => ({}))
+  const now = new Date().toISOString()
+
+  if (body.action === 'daily_off') {
+    await ctx.svc.from('dd_surprise_settings').update({ enabled: false, updated_at: now }).eq('shop_id', ctx.shop.id)
+    return NextResponse.json({ ok: true })
+  }
+  if (body.action === 'daily_on') {
+    const { data: s } = await ctx.svc
+      .from('dd_surprise_settings')
+      .update({ enabled: true, updated_at: now })
+      .eq('shop_id', ctx.shop.id)
+      .select('*')
+      .maybeSingle()
+    if (!s) return NextResponse.json({ error: 'Post boxes once with "Repeat every day" ticked first.' }, { status: 400 })
+    await ensureDailyDrop(ctx.svc, s as SurpriseSettings, ctx.shop.timezone ?? null)
+    return NextResponse.json({ ok: true })
+  }
 
   const { data: drop } = await ctx.svc
     .from('dd_surprise_drops')
@@ -120,7 +163,6 @@ export async function PATCH(req: NextRequest) {
     .eq('shop_id', ctx.shop.id)
     .maybeSingle()
   if (!drop) return NextResponse.json({ error: 'Drop not found' }, { status: 404 })
-  const now = new Date().toISOString()
 
   if (body.action === 'quantity') {
     const quantity = Math.floor(Number(body.quantity))

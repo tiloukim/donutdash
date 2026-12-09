@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { formatPickupWindow, type SurpriseDrop } from '@/lib/surprise-boxes'
+import type { SurpriseSettings } from '@/lib/surprise-boxes-server'
 
 interface BoxOrder {
   id: string
@@ -25,6 +26,12 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: 'Refunded',
 }
 
+/** "19:30:00" → "7:30 PM". */
+function clock12(t: string): string {
+  const [h, m] = t.split(':').map(Number)
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
+}
+
 /** "HH:MM" for now + `minutes`, rounded up to the next quarter hour. */
 function timeFromNow(minutes: number): string {
   const d = new Date(Date.now() + minutes * 60 * 1000)
@@ -43,11 +50,13 @@ export default function ShopSurpriseBoxes() {
 
   const [price, setPrice] = useState('6')
   const [worth, setWorth] = useState('18')
-  const [quantity, setQuantity] = useState('5')
+  const [quantity, setQuantity] = useState('2')
   const [start, setStart] = useState(() => timeFromNow(15))
   const [end, setEnd] = useState(() => timeFromNow(75))
   const [note, setNote] = useState('')
   const [day, setDay] = useState<'today' | 'tomorrow'>('today')
+  const [repeat, setRepeat] = useState(true)
+  const [settings, setSettings] = useState<SurpriseSettings | null>(null)
   const [newQty, setNewQty] = useState('')
 
   const load = useCallback(async () => {
@@ -57,7 +66,22 @@ export default function ShopSurpriseBoxes() {
     setDrops(d.drops || [])
     setOrders(d.orders || [])
     setTimezone(d.shop?.timezone ?? null)
+    setSettings(d.settings ?? null)
   }, [])
+
+  // Start the form from the saved daily drop, once it has loaded.
+  const [prefilled, setPrefilled] = useState(false)
+  useEffect(() => {
+    if (prefilled || !settings) return
+    setPrice(String(settings.price))
+    setWorth(settings.worth != null ? String(settings.worth) : '')
+    setQuantity(String(settings.daily_quantity))
+    setStart(settings.start_time.slice(0, 5))
+    setEnd(settings.end_time.slice(0, 5))
+    setNote(settings.note ?? '')
+    setRepeat(settings.enabled)
+    setPrefilled(true)
+  }, [settings, prefilled])
 
   useEffect(() => { load().finally(() => setLoading(false)) }, [load])
   // Keep the sold count fresh while a drop is on sale.
@@ -113,6 +137,24 @@ export default function ShopSurpriseBoxes() {
         </div>
       )}
 
+      {settings && (
+        <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 12, padding: '14px 20px', background: settings.enabled ? '#F0FDF4' : '#fff' }}>
+          <div style={{ flex: 1, fontSize: 14 }}>
+            {settings.enabled ? (
+              <>🔁 <strong>Daily boxes are on:</strong> {settings.daily_quantity} box{settings.daily_quantity > 1 ? 'es' : ''} at
+                ${Number(settings.price).toFixed(2)}, pickup {clock12(settings.start_time)}–{clock12(settings.end_time)}, posted automatically each day.</>
+            ) : (
+              <>Daily boxes are off.</>
+            )}
+          </div>
+          <button disabled={busy} style={btn(settings.enabled ? '#6B7280' : '#16A34A')}
+            onClick={() => call('PATCH', { action: settings.enabled ? 'daily_off' : 'daily_on' },
+              settings.enabled ? 'Turn off daily boxes? Any boxes on sale now stay on sale.' : undefined)}>
+            {settings.enabled ? 'Turn off' : 'Turn on'}
+          </button>
+        </div>
+      )}
+
       {live ? (
         <div style={{ ...card, border: '2px solid #FF1493' }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: '#FF1493' }}>🎁 ON SALE NOW</div>
@@ -137,8 +179,11 @@ export default function ShopSurpriseBoxes() {
             </button>
             <div style={{ flex: 1 }} />
             <button disabled={busy} style={btn('#F59E0B')}
-              onClick={() => call('PATCH', { id: live.id, action: 'close' }, 'Stop selling? Boxes already sold still get picked up.')}>
-              Stop selling
+              onClick={() => call('PATCH', { id: live.id, action: 'close' },
+                settings?.enabled
+                  ? 'Stop selling for this day? Boxes already sold still get picked up, and daily boxes carry on next time.'
+                  : 'Stop selling? Boxes already sold still get picked up.')}>
+              {settings?.enabled ? 'Stop for this day' : 'Stop selling'}
             </button>
             <button disabled={busy} style={btn('#DC2626')}
               onClick={() => call('PATCH', { id: live.id, action: 'cancel' }, `Cancel and refund all ${live.sold} sold box(es)?`)}>
@@ -193,9 +238,13 @@ export default function ShopSurpriseBoxes() {
             <input value={note} maxLength={200} placeholder="e.g. Mixed glazed & filled, about 8 donuts"
               onChange={(e) => setNote(e.target.value)} style={input} />
           </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 14, fontSize: 14, cursor: 'pointer' }}>
+            <input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} style={{ width: 18, height: 18 }} />
+            <span><strong>Repeat every day</strong> — post these boxes automatically each day</span>
+          </label>
           <button disabled={busy} style={{ ...btn('#FF1493'), marginTop: 16, width: '100%', padding: 12, fontSize: 15 }}
-            onClick={() => call('POST', { price: Number(price), worth: worth ? Number(worth) : null, quantity: Number(quantity), day, start, end, note })}>
-            Post boxes
+            onClick={() => call('POST', { price: Number(price), worth: worth ? Number(worth) : null, quantity: Number(quantity), day, start, end, note, repeat })}>
+            {repeat ? 'Post boxes every day' : 'Post boxes once'}
           </button>
         </div>
       )}
