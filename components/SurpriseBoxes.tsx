@@ -178,19 +178,17 @@ export function SurpriseBoxCard({ drop, showShop, distance }: { drop: PublicSurp
         <div style={{ fontSize: 13, color: '#555', marginTop: 8 }}>
           🕒 Pick up {formatPickupWindow(drop.pickup_start, drop.pickup_end, drop.shop.timezone)}
         </div>
-        <div style={{ marginTop: 'auto' }} />
-        {showShop && (
-          <div style={{ marginTop: 10 }}>
-            <DistancePill drop={drop} distance={distance} small />
-          </div>
-        )}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
-          <span style={{ fontSize: 13, fontWeight: 700, color: drop.left <= 2 ? '#DC2626' : '#16A34A' }}>
-            {drop.left} left
-          </span>
+        <div style={{ fontSize: 13, fontWeight: 700, color: drop.left <= 2 ? '#DC2626' : '#16A34A', marginTop: 8 }}>
+          {drop.left} left
+        </div>
+        {/* Pinned to the bottom, so the row lines up across cards whose
+            shop name or pickup time wraps; distance and Reserve share it. */}
+        <div style={{ display: 'flex', justifyContent: showShop ? 'space-between' : 'flex-end', alignItems: 'center', gap: 8, marginTop: 'auto', paddingTop: 12 }}>
+          {showShop && <DistancePill drop={drop} distance={distance} small />}
           <span style={{
+            flexShrink: 0,
             background: '#FF1493', color: 'white', fontWeight: 700, fontSize: 14,
-            padding: '8px 16px', borderRadius: 10,
+            padding: '8px 14px', borderRadius: 10,
           }}>
             Reserve
           </span>
