@@ -138,7 +138,10 @@ export function SurpriseBoxCard({ drop, showShop, distance }: { drop: PublicSurp
     <Link
       href={`/surprise-box/${drop.id}`}
       style={{
-        display: 'block', minWidth: 260, maxWidth: 320, flex: '0 0 auto',
+        // A column, so the bottom block can be pinned to the bottom: cards in
+        // a row stretch to the tallest, and a shop name or pickup time that
+        // wraps no longer pushes one card's Reserve below its neighbour's.
+        display: 'flex', flexDirection: 'column', minWidth: 260, maxWidth: 320, flex: '0 0 auto',
         background: 'white', borderRadius: 14, border: '2px solid #FFD1E8',
         overflow: 'hidden', color: '#1A1A2E', textDecoration: 'none',
       }}
@@ -159,7 +162,7 @@ export function SurpriseBoxCard({ drop, showShop, distance }: { drop: PublicSurp
           📍 {shopAddressLine(drop)}
         </div>
       )}
-      <div style={{ padding: '14px 16px' }}>
+      <div style={{ padding: '14px 16px', flex: 1, display: 'flex', flexDirection: 'column' }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: '#FF1493', letterSpacing: 0.3 }}>
           🎁 SURPRISE BOX{showShop ? ` · ${drop.shop.name}` : ''}
         </div>
@@ -175,6 +178,7 @@ export function SurpriseBoxCard({ drop, showShop, distance }: { drop: PublicSurp
         <div style={{ fontSize: 13, color: '#555', marginTop: 8 }}>
           🕒 Pick up {formatPickupWindow(drop.pickup_start, drop.pickup_end, drop.shop.timezone)}
         </div>
+        <div style={{ marginTop: 'auto' }} />
         {showShop && (
           <div style={{ marginTop: 10 }}>
             <DistancePill drop={drop} distance={distance} small />
