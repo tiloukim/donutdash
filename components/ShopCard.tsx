@@ -4,6 +4,7 @@ import Link from 'next/link'
 import type { Shop } from '@/lib/types'
 import DonutIcon from './DonutIcon'
 import { estimateDeliveryEta, DEFAULT_ETA_LABEL } from '@/lib/eta'
+import { useOpenStatus } from '@/lib/use-open-status'
 
 function StarRating({ rating }: { rating: number }) {
   const stars = []
@@ -32,6 +33,12 @@ export default function ShopCard({ shop, isFavorited, onToggleFavorite }: ShopCa
   const isUnclaimed = shop.is_claimed === false
   const showClaimUI = isUnclaimed
   const href = showClaimUI ? `/shops/claim/${shop.slug}` : `/shops/${shop.slug}`
+  // "Open until 12:30 PM" / "Opens tomorrow at 4:30 AM" — the first thing a
+  // hungry customer wants to know. Only for live shops.
+  const openStatus = useOpenStatus(isUnclaimed ? null : shop.id)
+  // A shop with no reviews yet is new, not bad: "★ 0.0 (0)" read as a
+  // zero-star shop.
+  const hasRating = (shop.review_count ?? 0) > 0 && (shop.avg_rating ?? shop.rating) > 0
 
   return (
     <div style={{ position: 'relative', height: '100%' }}>
@@ -156,14 +163,34 @@ export default function ShopCard({ shop, isFavorited, onToggleFavorite }: ShopCa
               gap: '4px',
               marginTop: '4px',
             }}>
-              <StarRating rating={shop.avg_rating ?? shop.rating} />
-              <span style={{ fontSize: '12px', fontWeight: 600, color: '#1A1A2E' }}>
-                {(shop.avg_rating ?? shop.rating).toFixed(1)}
-              </span>
-              <span style={{ fontSize: '11px', color: '#999' }}>
-                ({shop.review_count})
-              </span>
+              {hasRating ? (
+                <>
+                  <StarRating rating={shop.avg_rating ?? shop.rating} />
+                  <span style={{ fontSize: '12px', fontWeight: 600, color: '#1A1A2E' }}>
+                    {(shop.avg_rating ?? shop.rating).toFixed(1)}
+                  </span>
+                  <span style={{ fontSize: '11px', color: '#999' }}>
+                    ({shop.review_count})
+                  </span>
+                </>
+              ) : (
+                <span style={{
+                  fontSize: '11px', fontWeight: 700, color: '#FF1493', background: '#FFF0F7',
+                  border: '1px solid #FFD1E8', borderRadius: 999, padding: '1px 8px',
+                }}>
+                  ✨ New on DonutDash
+                </span>
+              )}
             </div>
+
+            {openStatus && (
+              <div style={{
+                fontSize: '12px', fontWeight: 600, marginTop: '4px',
+                color: openStatus.open ? '#16A34A' : '#B45309',
+              }}>
+                {openStatus.open ? '🟢' : '🌙'} {openStatus.short}
+              </div>
+            )}
 
             {showClaimUI ? (
               <div style={{

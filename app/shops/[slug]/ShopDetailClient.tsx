@@ -192,7 +192,9 @@ export default function ShopDetailClient({
               {shop.name}
             </h1>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'center', color: 'rgba(255,255,255,0.9)', fontSize: '0.9rem' }}>
-              <span>&#9733; {shop.rating.toFixed(1)} ({shop.review_count} reviews)</span>
+              {shop.review_count > 0 && shop.rating > 0
+                ? <span>&#9733; {shop.rating.toFixed(1)} ({shop.review_count} reviews)</span>
+                : <span>✨ New on DonutDash</span>}
               <span>{shop.address}, {shop.city}</span>
             </div>
           </div>

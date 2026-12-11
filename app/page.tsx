@@ -12,10 +12,10 @@ import type { Shop } from '@/lib/types'
 import DonutIcon from '@/components/DonutIcon'
 import { estimateDeliveryEta, DEFAULT_ETA_LABEL } from '@/lib/eta'
 import { captureUtm, track } from '@/lib/analytics'
-import RunningDonut from '@/components/RunningDonut'
 import SurpriseBoxesRow, { SurpriseBoxPill } from '@/components/SurpriseBoxes'
+import ShopOpenLine from '@/components/ShopOpenLine'
 
-function PromoBannerCarousel({ banners }: { banners: { title: string; subtitle: string; bg: string; emoji?: string; icon?: React.ReactNode; image?: string | null; href?: string; sponsored?: boolean }[] }) {
+function PromoBannerCarousel({ banners }: { banners: { title: string; subtitle: string; bg: string; emoji?: string; photo?: string; icon?: React.ReactNode; image?: string | null; href?: string; sponsored?: boolean }[] }) {
   const [active, setActive] = useState(0)
   const touchStartX = useRef(0)
 
@@ -71,7 +71,19 @@ function PromoBannerCarousel({ banners }: { banners: { title: string; subtitle: 
                 ⭐ Sponsored
               </span>
             )}
-            {!promo.image && (
+            {!promo.image && promo.photo && (
+              <img
+                src={promo.photo}
+                alt=""
+                style={{
+                  position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
+                  width: 96, height: 96, objectFit: 'cover', borderRadius: '50%',
+                  border: '3px solid rgba(255,255,255,0.85)', boxShadow: '0 4px 14px rgba(0,0,0,0.18)',
+                  background: '#fff',
+                }}
+              />
+            )}
+            {!promo.image && !promo.photo && (
               <span style={{
                 position: 'absolute', right: '8px', bottom: '4px',
                 fontSize: '3rem', opacity: promo.icon ? 0.9 : 0.3,
@@ -82,6 +94,7 @@ function PromoBannerCarousel({ banners }: { banners: { title: string; subtitle: 
             <h3 style={{
               color: 'white', fontSize: '1.2rem', fontWeight: 800,
               margin: '0 0 4px', position: 'relative', zIndex: 1,
+              paddingRight: promo.photo ? 110 : 0,
               textShadow: promo.image ? '0 1px 3px rgba(0,0,0,0.5)' : 'none',
             }}>
               {promo.title}
@@ -89,6 +102,7 @@ function PromoBannerCarousel({ banners }: { banners: { title: string; subtitle: 
             <p style={{
               color: 'rgba(255,255,255,0.92)', fontSize: '0.8rem',
               margin: 0, position: 'relative', zIndex: 1,
+              paddingRight: promo.photo ? 110 : 0,
               textShadow: promo.image ? '0 1px 3px rgba(0,0,0,0.5)' : 'none',
             }}>
               {promo.subtitle}
@@ -413,23 +427,26 @@ export default function HomePage() {
   ]
 
   const houseBanners = [
+    // Real food photos on the right instead of an emoji — food sells on how it
+    // looks. All three in the brand pink family so the carousel reads as one
+    // brand rather than three.
     {
       title: 'EARN Rewards!',
       subtitle: 'Earn points with every order',
       bg: `linear-gradient(135deg, ${PINK}, #FF69B4)`,
-      emoji: '🎁',
+      photo: 'https://hcufceeowohfzhndktne.supabase.co/storage/v1/object/public/images/menu/1792075056000-w7ei38jtio.png',
     },
     {
-      title: 'New Kolaches!',
-      subtitle: 'Try our fresh breakfast kolaches',
-      bg: `linear-gradient(135deg, ${ORANGE}, #FFA500)`,
-      emoji: '🔥',
+      title: 'Fresh Kolaches!',
+      subtitle: 'Hot breakfast kolaches every morning',
+      bg: 'linear-gradient(135deg, #C2185B, #EC407A)',
+      photo: 'https://hcufceeowohfzhndktne.supabase.co/storage/v1/object/public/images/menu/1796747524720-33pgt2z55bn.png',
     },
     {
       title: 'Order Online',
       subtitle: 'Fresh donuts to your door',
-      bg: 'linear-gradient(135deg, #8B5CF6, #A78BFA)',
-      icon: <RunningDonut size={90} />,
+      bg: 'linear-gradient(135deg, #AD1457, #FF4FA3)',
+      photo: 'https://hcufceeowohfzhndktne.supabase.co/storage/v1/object/public/images/menu/1792074305620-63iy3omnpw.png',
     },
   ]
 
@@ -1041,10 +1058,25 @@ export default function HomePage() {
                           gap: '4px',
                           marginBottom: '4px',
                         }}>
-                          <StarRating rating={shop.rating} />
-                          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#1A1A2E' }}>
-                            {shop.rating.toFixed(1)}
-                          </span>
+                          {(shop.review_count ?? 0) > 0 && shop.rating > 0 ? (
+                            <>
+                              <StarRating rating={shop.rating} />
+                              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#1A1A2E' }}>
+                                {shop.rating.toFixed(1)}
+                              </span>
+                            </>
+                          ) : (
+                            // No reviews yet means new, not bad.
+                            <span style={{
+                              fontSize: '0.68rem', fontWeight: 700, color: PINK, background: '#FFF0F7',
+                              border: '1px solid #FFD1E8', borderRadius: 999, padding: '1px 7px',
+                            }}>
+                              ✨ New on DonutDash
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ marginTop: '-2px', marginBottom: '4px' }}>
+                          <ShopOpenLine shopId={shop.id} fontSize="0.7rem" />
                         </div>
                         <div style={{
                           display: 'flex',
