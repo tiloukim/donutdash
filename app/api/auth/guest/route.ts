@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
+import { recordSmsMarketingConsent } from '@/lib/marketing'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Too many requests. Please try again shortly.' }, { status: 429 })
   }
 
-  const { name, phone } = await req.json()
+  const { name, phone, marketing_sms } = await req.json()
   if (!name?.trim()) {
     return NextResponse.json({ error: 'Please enter your name.' }, { status: 400 })
   }
@@ -49,6 +50,7 @@ export async function POST(req: NextRequest) {
 
   if (existing) {
     await svc.from('dd_users').update({ name: name.trim(), phone: phone.trim() }).eq('id', existing.id)
+    if (marketing_sms === true) await recordSmsMarketingConsent(svc, existing.id, 'checkout', true)
     return NextResponse.json({ ok: true, id: existing.id })
   }
 
@@ -71,5 +73,7 @@ export async function POST(req: NextRequest) {
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
+  // The optional marketing-texts box on the guest form.
+  if (marketing_sms === true) await recordSmsMarketingConsent(svc, data.id, 'checkout', true)
   return NextResponse.json({ ok: true, id: data.id })
 }

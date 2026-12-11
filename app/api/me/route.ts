@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { notifyNewSignup } from '@/lib/sms'
+import { recordSmsMarketingConsent } from '@/lib/marketing'
 
 export async function GET() {
   try {
@@ -74,6 +75,13 @@ export async function GET() {
 
         console.error('Failed to create dd_user:', insertError)
         return NextResponse.json({ user: null }, { status: 500 })
+      }
+
+      // Marketing-texts opt-in ticked at signup: record it now that the
+      // profile exists, with the time it was ticked.
+      if (meta.marketing_sms === true) {
+        await recordSmsMarketingConsent(svc, newUser.id, 'signup', true, meta.marketing_sms_at)
+          .catch((e) => console.error('[me] marketing consent not recorded', e))
       }
 
       // First time we've seen this auth user — a real signup, not a

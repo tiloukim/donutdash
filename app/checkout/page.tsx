@@ -8,6 +8,7 @@ import SquarePaymentForm from '@/components/SquarePaymentForm'
 import { useCart } from '@/lib/cart-context'
 import { useAuth } from '@/lib/auth-context'
 import { SERVICE_FEE_RATE, DEFAULT_DELIVERY_FEE, MIN_ORDER_AMOUNT } from '@/lib/constants'
+import { MARKETING_SMS_WORDING } from '@/lib/marketing-wording'
 
 // Shop timezone (single-shop for now; mirrors SHOP_TZ in lib/shop-hours.ts).
 const SHOP_TZ = 'America/Chicago'
@@ -71,6 +72,8 @@ export default function CheckoutPage() {
   const [guestName, setGuestName] = useState('')
   const [guestPhone, setGuestPhone] = useState('')
   const [guestEmail, setGuestEmail] = useState('')
+  // Optional, separate opt-in for promotional texts (not the order updates).
+  const [guestMarketing, setGuestMarketing] = useState(false)
   const [guestSubmitting, setGuestSubmitting] = useState(false)
   const [guestError, setGuestError] = useState('')
   // Stable per-attempt idempotency key: if a response is lost after the card is
@@ -344,7 +347,7 @@ export default function CheckoutPage() {
       const res = await fetch('/api/auth/guest', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: guestName.trim(), phone: guestPhone.trim() }),
+        body: JSON.stringify({ name: guestName.trim(), phone: guestPhone.trim(), marketing_sms: guestMarketing }),
       })
       const data = await res.json()
       if (!res.ok) {
@@ -417,6 +420,12 @@ export default function CheckoutPage() {
                   onFocus={e => (e.currentTarget.style.borderColor = '#FF1493')} onBlur={e => (e.currentTarget.style.borderColor = '#ddd')} />
                 <p style={{ fontSize: '0.75rem', color: '#999', margin: '0.35rem 0 0' }}>For your emailed receipt.</p>
               </div>
+
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: '0.78rem', color: '#555', lineHeight: 1.5, cursor: 'pointer' }}>
+                <input type="checkbox" checked={guestMarketing} onChange={e => setGuestMarketing(e.target.checked)}
+                  style={{ marginTop: 3, accentColor: '#FF1493', width: 16, height: 16, flexShrink: 0 }} />
+                <span>{MARKETING_SMS_WORDING}</span>
+              </label>
 
               {guestError && (
                 <p style={{ color: '#DC2626', fontSize: '0.85rem', margin: 0 }}>{guestError}</p>

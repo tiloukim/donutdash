@@ -5,7 +5,7 @@ import { checkRateLimit } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
 
 export async function POST(req: NextRequest) {
-  const { email, password, name, phone, role } = await req.json()
+  const { email, password, name, phone, role, marketing_sms } = await req.json()
 
   if (!email || !password || !name || !role) {
     return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
@@ -28,7 +28,13 @@ export async function POST(req: NextRequest) {
     email,
     password,
     email_confirm: true,
-    user_metadata: { name, phone: phone || null, role },
+    user_metadata: {
+      name, phone: phone || null, role,
+      // Saved to dd_marketing_consents when /api/me first creates the profile.
+      ...(role === 'customer' && marketing_sms === true
+        ? { marketing_sms: true, marketing_sms_at: new Date().toISOString() }
+        : {}),
+    },
   })
 
   if (error) {

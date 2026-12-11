@@ -59,6 +59,10 @@
     {
       "path": "/api/cron/surprise-boxes",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/cron/marketing",
+      "schedule": "5 * * * *"
     }
   ]
 }

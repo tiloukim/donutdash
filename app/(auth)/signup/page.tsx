@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { useAuth } from '@/lib/auth-context'
 import Turnstile from '@/components/Turnstile'
+import { MARKETING_SMS_WORDING } from '@/lib/marketing-wording'
 
 const ROLES = [
   { value: 'customer', label: 'Customer', desc: 'Order delicious donuts' },
@@ -36,6 +37,9 @@ export default function SignupPage() {
   const [error, setError] = useState('')
   const [captchaToken, setCaptchaToken] = useState(isApp ? 'app-bypass' : '')
   const [smsConsent, setSmsConsent] = useState(false)
+  // Separate from the order-notification box above: promotional texts need
+  // their own, explicit opt-in (TCPA). Recorded with its wording and time.
+  const [marketingConsent, setMarketingConsent] = useState(false)
   const [showConfirmEmail, setShowConfirmEmail] = useState(false)
   const [claimMessage, setClaimMessage] = useState('')
 
@@ -146,7 +150,7 @@ export default function SignupPage() {
         const res = await fetch('/api/auth/app-signup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password, name, phone, role }),
+          body: JSON.stringify({ email, password, name, phone, role, marketing_sms: role === 'customer' && marketingConsent }),
         })
         const result = await res.json()
         if (!res.ok) {
@@ -175,6 +179,11 @@ export default function SignupPage() {
             name,
             phone: phone || null,
             role,
+            // Recorded into dd_marketing_consents when /api/me creates the
+            // profile (after email confirmation), with this timestamp.
+            ...(role === 'customer' && marketingConsent
+              ? { marketing_sms: true, marketing_sms_at: new Date().toISOString() }
+              : {}),
           },
           captchaToken,
         },
@@ -596,6 +605,21 @@ export default function SignupPage() {
               </Link>
             </label>
           </div>
+
+          {role === 'customer' && (
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem' }}>
+              <input
+                type="checkbox"
+                id="marketing-consent"
+                checked={marketingConsent}
+                onChange={e => setMarketingConsent(e.target.checked)}
+                style={{ marginTop: '3px', accentColor: '#FF1493', width: '16px', height: '16px', flexShrink: 0 }}
+              />
+              <label htmlFor="marketing-consent" style={{ fontSize: '0.8rem', color: '#555', lineHeight: 1.5 }}>
+                {MARKETING_SMS_WORDING}
+              </label>
+            </div>
+          )}
 
           {!isApp && <Turnstile onToken={setCaptchaToken} />}
 

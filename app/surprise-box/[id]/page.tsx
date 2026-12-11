@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/auth-context'
 import {
   SURPRISE_BOX_FEE, SURPRISE_BOX_MAX_PER_ORDER, formatPickupWindow, isPickupLaterDay, type PublicSurpriseDrop,
 } from '@/lib/surprise-boxes'
+import { MARKETING_SMS_WORDING } from '@/lib/marketing-wording'
 
 const money = (v: number) => Math.round(v * 100) / 100
 
@@ -26,6 +27,8 @@ export default function SurpriseBoxCheckoutPage() {
   const [guestName, setGuestName] = useState('')
   const [guestPhone, setGuestPhone] = useState('')
   const [guestEmail, setGuestEmail] = useState('')
+  // Optional, separate opt-in for promotional texts (not the order updates).
+  const [guestMarketing, setGuestMarketing] = useState(false)
   const [guestSubmitting, setGuestSubmitting] = useState(false)
   const [guestError, setGuestError] = useState('')
 
@@ -55,7 +58,7 @@ export default function SurpriseBoxCheckoutPage() {
       const res = await fetch('/api/auth/guest', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: guestName.trim(), phone: guestPhone.trim() }),
+        body: JSON.stringify({ name: guestName.trim(), phone: guestPhone.trim(), marketing_sms: guestMarketing }),
       })
       const data = await res.json()
       if (!res.ok) { setGuestError(data.error || 'Could not start guest checkout. Please try again.'); return }
@@ -169,6 +172,11 @@ export default function SurpriseBoxCheckoutPage() {
                       <label style={label}>Email <span style={{ color: '#999', fontWeight: 400 }}>(optional, for your receipt)</span></label>
                       <input type="email" value={guestEmail} onChange={(e) => setGuestEmail(e.target.value)} placeholder="you@example.com" style={input} />
                     </div>
+                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: '0.78rem', color: '#555', lineHeight: 1.5, cursor: 'pointer' }}>
+                      <input type="checkbox" checked={guestMarketing} onChange={e => setGuestMarketing(e.target.checked)}
+                        style={{ marginTop: 3, accentColor: '#FF1493', width: 16, height: 16, flexShrink: 0 }} />
+                      <span>{MARKETING_SMS_WORDING}</span>
+                    </label>
                     {guestError && <p style={{ color: '#DC2626', fontSize: '0.85rem', margin: 0 }}>{guestError}</p>}
                     <button
                       type="button"

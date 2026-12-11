@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { sendSMS } from '@/lib/sms'
+import { sendSMS, toE164 } from '@/lib/sms'
 import { handleSubstitutionReply } from '@/lib/substitution-reply'
 
 // Telnyx webhook — called when someone texts our Telnyx number
@@ -29,17 +29,29 @@ export async function POST(req: NextRequest) {
   const HELP_KEYWORDS = ['HELP', 'INFO']
 
   if (STOP_KEYWORDS.includes(keyword)) {
+    // Remember it: Telnyx answers the carrier, but our marketing sender must
+    // also never text this number again (see lib/marketing.ts).
+    const e164 = toE164(from)
+    if (e164) {
+      await createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+        .from('dd_sms_opt_outs').upsert({ phone: e164, opted_out_at: new Date().toISOString() }, { onConflict: 'phone' })
+    }
     await sendSMS(from, 'You have been unsubscribed from DonutDash SMS notifications. You will not receive any more messages. Reply START to resubscribe.')
     return NextResponse.json({ ok: true })
   }
 
   if (START_KEYWORDS.includes(keyword)) {
+    const e164 = toE164(from)
+    if (e164) {
+      await createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+        .from('dd_sms_opt_outs').delete().eq('phone', e164)
+    }
     await sendSMS(from, 'You have been re-subscribed to DonutDash SMS notifications. Message frequency varies. Msg & data rates may apply. Reply HELP for help. Reply STOP to unsubscribe.')
     return NextResponse.json({ ok: true })
   }
 
   if (HELP_KEYWORDS.includes(keyword)) {
-    await sendSMS(from, 'DonutDash: Order & delivery notifications. Message frequency varies. Msg & data rates may apply. Reply STOP to unsubscribe. For support visit donutdash.app/support or email help@donutdash.app')
+    await sendSMS(from, 'DonutDash: Order & delivery notifications, plus deals & Surprise Box alerts if you opted in (up to 4/mo). Msg & data rates may apply. Reply STOP to unsubscribe. Help: donutdash.app/support or help@donutdash.app')
     return NextResponse.json({ ok: true })
   }
 

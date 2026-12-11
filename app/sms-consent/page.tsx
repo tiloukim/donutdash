@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { MARKETING_SMS_WORDING } from '@/lib/marketing-wording'
 
 export const metadata: Metadata = {
   title: 'SMS Consent & Opt-In Policy - DonutDash',
@@ -57,6 +58,24 @@ export default function SmsConsentPage() {
             <li><strong>Driver signup:</strong> <Link href="/driver" style={{ color: '#FF8C00' }}>donutdash.app/driver</Link> (click &quot;Sign Up&quot;)</li>
           </ul>
           <p>Users can also text <strong>START</strong> to our number to opt in to messages.</p>
+        </Section>
+
+        {/* Marketing messages — a separate, optional opt-in */}
+        <Section title="Marketing Messages (Separate, Optional Opt-In)">
+          <p>
+            Promotional texts — deals and Surprise Box alerts from shops you&apos;ve ordered from — are sent{' '}
+            <strong>only</strong> to customers who tick a separate, optional checkbox. It is unticked by default, it is
+            not required to sign up or to order, and it appears at customer signup and at guest checkout. It states:
+          </p>
+          <div style={{ background: '#FFF0F7', border: '2px solid #FF1493', borderRadius: 12, padding: '16px 20px', margin: '12px 0', fontSize: 14, lineHeight: 1.6, color: '#333' }}>
+            ☐ {MARKETING_SMS_WORDING}
+          </div>
+          <p>Example marketing messages:</p>
+          <ul>
+            <li>&quot;DonutDash: Top Donuts posted Surprise Boxes: $5.99 (worth $18+), pick up 12:00–12:30 PM. Reserve: donutdash.app/surprise-box/… Reply STOP to opt out.&quot;</li>
+            <li>&quot;DonutDash: We miss you at Top Donuts! Fresh donuts are waiting: donutdash.app/shops/top-donuts Reply STOP to opt out.&quot;</li>
+          </ul>
+          <p>At most 4 marketing messages per month, sent only between 9 AM and 8 PM local time. Reply STOP to any message to stop all marketing texts.</p>
         </Section>
 
         {/* How to opt out */}

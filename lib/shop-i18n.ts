@@ -19,6 +19,7 @@ const translations = {
   'nav.earnings': { en: 'Earnings', km: 'ចំណូល' },
   'nav.promote': { en: 'Promote', km: 'ផ្សព្វផ្សាយ' },
   'nav.surpriseBoxes': { en: 'Surprise Boxes', km: 'ប្រអប់អច្ឆរិយៈ' },
+  'nav.marketing': { en: 'Marketing', km: 'ទីផ្សារ' },
   'nav.menu': { en: 'Menu', km: 'មុខម្ហូប' },
   'nav.analytics': { en: 'Analytics', km: 'ការវិភាគ' },
   'nav.hours': { en: 'Hours', km: 'ម៉ោងបើក' },
