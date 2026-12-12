@@ -40,6 +40,21 @@ async function accessToken(): Promise<string> {
   return data.access_token
 }
 
+/** Setup check: does the key sign in, and which properties can it read?
+ *  An empty list means the service account hasn't been added as a user in
+ *  Search Console yet. */
+export async function searchConsoleAccess(): Promise<{ signedIn: boolean; sites: string[]; error?: string }> {
+  try {
+    const token = await accessToken()
+    const res = await fetch('https://www.googleapis.com/webmasters/v3/sites', { headers: { Authorization: `Bearer ${token}` } })
+    const data = await res.json()
+    if (!res.ok) return { signedIn: true, sites: [], error: data.error?.message || String(res.status) }
+    return { signedIn: true, sites: (data.siteEntry ?? []).map((s: { siteUrl: string; permissionLevel: string }) => `${s.siteUrl} (${s.permissionLevel})`) }
+  } catch (e) {
+    return { signedIn: false, sites: [], error: e instanceof Error ? e.message : String(e) }
+  }
+}
+
 export interface SearchRow { keys: string[]; clicks: number; impressions: number; ctr: number; position: number }
 
 async function gsc<T>(token: string, path: string, body?: object): Promise<T> {

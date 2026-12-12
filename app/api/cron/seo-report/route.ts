@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import sitemap from '@/app/sitemap'
 import { sendEmail } from '@/lib/sms'
-import { searchConsoleConfigured, weeklySeoReport, type SearchRow } from '@/lib/search-console'
+import { searchConsoleAccess, searchConsoleConfigured, weeklySeoReport, type SearchRow } from '@/lib/search-console'
 
 // Weekly SEO report (vercel.json, Mondays). Google Search Console's last full
 // week vs the week before: clicks, impressions, average position, top search
@@ -36,6 +36,11 @@ export async function GET(req: NextRequest) {
   }
   if (!searchConsoleConfigured()) {
     return NextResponse.json({ skipped: 'GSC_SERVICE_ACCOUNT_JSON / GSC_SITE_URL not set' })
+  }
+  // ?check=1 — setup check only, no email: does the key sign in and which
+  // Search Console properties can it see?
+  if (req.nextUrl.searchParams.get('check')) {
+    return NextResponse.json({ site: process.env.GSC_SITE_URL, ...(await searchConsoleAccess()) })
   }
   const to = (process.env.SEO_REPORT_EMAILS || process.env.ADMIN_EMAILS || '').split(',').map((e) => e.trim()).filter(Boolean)
   if (to.length === 0) return NextResponse.json({ skipped: 'no recipients' })
