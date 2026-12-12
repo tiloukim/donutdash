@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import sitemap from '@/app/sitemap'
+import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { sendEmail } from '@/lib/sms'
 import { searchConsoleAccess, searchConsoleConfigured, weeklySeoReport, type SearchRow } from '@/lib/search-console'
 
@@ -30,8 +31,20 @@ function table(title: string, rows: SearchRow[], label: (k: string) => string): 
   </table>`
 }
 
+async function isAdmin(): Promise<boolean> {
+  const auth = await createClient()
+  const { data: { user } } = await auth.auth.getUser()
+  if (!user) return false
+  const { data } = await createServiceClient().from('dd_users').select('role').eq('auth_id', user.id).maybeSingle()
+  return data?.role === 'admin'
+}
+
 export async function GET(req: NextRequest) {
-  if (req.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) {
+  const isCron = req.headers.get('authorization') === `Bearer ${process.env.CRON_SECRET}`
+  // The setup check (?check=1, no email) can also be opened in a browser by a
+  // signed-in admin; the report itself only runs from the cron.
+  const checkOnly = !!req.nextUrl.searchParams.get('check')
+  if (!isCron && !(checkOnly && (await isAdmin()))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
   if (!searchConsoleConfigured()) {
