@@ -75,7 +75,12 @@ export const metadata: Metadata = {
     images: ['/OG-LOG-new.png'],
   },
   verification: {
-    google: 'sSHbUVG0jA9lCCh2GKLSzI4OC9-cmeq8VaGgzVDAvR4',
+    google: [
+      'sSHbUVG0jA9lCCh2GKLSzI4OC9-cmeq8VaGgzVDAvR4',
+      // The SEO report's service account, verified as an owner of
+      // https://donutdash.app/ so it can read Search Console (lib/search-console.ts).
+      'EJ9TtSVACRsPCz9otY9KxDMpxreI9kg8LgVTop-h4L4',
+    ],
   },
   manifest: '/manifest.json',
 }
