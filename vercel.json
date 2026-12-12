@@ -67,6 +67,10 @@
     {
       "path": "/api/cron/indexnow",
       "schedule": "30 9 * * *"
+    },
+    {
+      "path": "/api/cron/seo-report",
+      "schedule": "0 14 * * 1"
     }
   ]
 }

@@ -1,0 +1,125 @@
+// Google Search Console, read-only, through a service account.
+//
+// Setup (once): a Google Cloud service account with the Search Console API
+// enabled, added as a user on the donutdash.app property in Search Console.
+// Its JSON key goes in GSC_SERVICE_ACCOUNT_JSON; GSC_SITE_URL is the property
+// exactly as Search Console names it ("sc-domain:donutdash.app" for a domain
+// property, "https://donutdash.app/" for a URL-prefix one).
+//
+// Signs its own JWT with Node crypto rather than pulling in googleapis.
+
+import crypto from 'crypto'
+
+const SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly'
+
+interface ServiceAccount { client_email: string; private_key: string }
+
+export function searchConsoleConfigured(): boolean {
+  return !!process.env.GSC_SERVICE_ACCOUNT_JSON && !!process.env.GSC_SITE_URL
+}
+
+function siteUrl(): string {
+  return process.env.GSC_SITE_URL!
+}
+
+async function accessToken(): Promise<string> {
+  const sa = JSON.parse(process.env.GSC_SERVICE_ACCOUNT_JSON!) as ServiceAccount
+  const now = Math.floor(Date.now() / 1000)
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
+  const unsigned = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({
+    iss: sa.client_email, scope: SCOPE, aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600,
+  })}`
+  const sig = crypto.createSign('RSA-SHA256').update(unsigned).sign(sa.private_key.replace(/\\n/g, '\n'), 'base64url')
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${unsigned}.${sig}` }),
+  })
+  const data = await res.json()
+  if (!res.ok || !data.access_token) throw new Error(`Google sign-in failed: ${data.error_description || data.error || res.status}`)
+  return data.access_token
+}
+
+export interface SearchRow { keys: string[]; clicks: number; impressions: number; ctr: number; position: number }
+
+async function gsc<T>(token: string, path: string, body?: object): Promise<T> {
+  const res = await fetch(`https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(siteUrl())}${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(`Search Console: ${data.error?.message || res.status}`)
+  return data as T
+}
+
+async function analytics(token: string, start: string, end: string, dimensions: string[], rowLimit = 10): Promise<SearchRow[]> {
+  const d = await gsc<{ rows?: SearchRow[] }>(token, '/searchAnalytics/query', { startDate: start, endDate: end, dimensions, rowLimit })
+  return d.rows ?? []
+}
+
+async function inspect(token: string, url: string): Promise<string> {
+  const res = await fetch('https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ inspectionUrl: url, siteUrl: siteUrl() }),
+  })
+  const data = await res.json()
+  if (!res.ok) return `Couldn't check (${data.error?.message || res.status})`
+  return data.inspectionResult?.indexStatusResult?.coverageState ?? 'Unknown'
+}
+
+export interface WeeklySeo {
+  range: { start: string; end: string }
+  totals: { clicks: number; impressions: number; ctr: number; position: number }
+  prev: { clicks: number; impressions: number; ctr: number; position: number }
+  queries: SearchRow[]
+  pages: SearchRow[]
+  sitemaps: { path: string; lastDownloaded?: string; errors: number; warnings: number; submitted: number }[]
+  indexing: { url: string; state: string }[]
+}
+
+const ymd = (d: Date) => d.toISOString().slice(0, 10)
+
+function sum(rows: SearchRow[]) {
+  const clicks = rows.reduce((n, r) => n + r.clicks, 0)
+  const impressions = rows.reduce((n, r) => n + r.impressions, 0)
+  const position = impressions ? rows.reduce((n, r) => n + r.position * r.impressions, 0) / impressions : 0
+  return { clicks, impressions, ctr: impressions ? clicks / impressions : 0, position }
+}
+
+/** Last full 7 days Search Console has (it lags ~3 days), vs the 7 before,
+ *  plus sitemap health and the index status of `urls`. */
+export async function weeklySeoReport(urls: string[]): Promise<WeeklySeo> {
+  const token = await accessToken()
+  const end = new Date(Date.now() - 3 * 86400000)
+  const start = new Date(end.getTime() - 6 * 86400000)
+  const pEnd = new Date(start.getTime() - 86400000)
+  const pStart = new Date(pEnd.getTime() - 6 * 86400000)
+
+  const [byDate, prevByDate, queries, pages, sm] = await Promise.all([
+    analytics(token, ymd(start), ymd(end), ['date'], 31),
+    analytics(token, ymd(pStart), ymd(pEnd), ['date'], 31),
+    analytics(token, ymd(start), ymd(end), ['query'], 10),
+    analytics(token, ymd(start), ymd(end), ['page'], 10),
+    gsc<{ sitemap?: { path: string; lastDownloaded?: string; errors?: string; warnings?: string; contents?: { submitted?: string }[] }[] }>(token, '/sitemaps'),
+  ])
+
+  // URL inspection is rate-limited per minute — check a handful, in order.
+  const indexing: { url: string; state: string }[] = []
+  for (const url of urls.slice(0, 20)) indexing.push({ url, state: await inspect(token, url) })
+
+  return {
+    range: { start: ymd(start), end: ymd(end) },
+    totals: sum(byDate),
+    prev: sum(prevByDate),
+    queries,
+    pages,
+    sitemaps: (sm.sitemap ?? []).map((s) => ({
+      path: s.path, lastDownloaded: s.lastDownloaded,
+      errors: Number(s.errors ?? 0), warnings: Number(s.warnings ?? 0),
+      submitted: (s.contents ?? []).reduce((n, c) => n + Number(c.submitted ?? 0), 0),
+    })),
+    indexing,
+  }
+}
