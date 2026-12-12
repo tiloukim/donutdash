@@ -20,6 +20,8 @@ interface Device {
   updates_channel: string | null
   updates_runtime_version: string | null
   updates_last_check: string | null
+  /** JSON from the register: last automatic APK update attempt. */
+  auto_update_status?: string | null
   updates_last_check_at: string | null
   device_model: string | null
   android_release: string | null
@@ -54,6 +56,28 @@ function shopAddress(s: Device['shop']): string | null {
 }
 
 const REFRESH_MS = 20_000
+
+// "updated to 175 overnight" / "waiting for someone to tap Install (175)" —
+// why a register is or isn't on the newest build.
+function autoUpdateLine(raw: string | null | undefined): { text: string; tone: 'ok' | 'warn' | 'bad' } | null {
+  if (!raw) return null
+  try {
+    const a = JSON.parse(raw) as { at: string; trigger: string; to: number | null; result: string; detail?: string }
+    const when = new Date(a.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+    const how = a.trigger === 'push' ? 'pushed' : 'nightly'
+    switch (a.result) {
+      case 'installed': return { text: `auto-update: installed ${a.to} (${how}, ${when})`, tone: 'ok' }
+      case 'up_to_date': return { text: `auto-update: up to date (${how} check ${when})`, tone: 'ok' }
+      case 'installing': return { text: `auto-update: installing ${a.to} (${how}, ${when})`, tone: 'warn' }
+      case 'waiting_for_tap': return { text: `auto-update: waiting for someone to tap Install on the register (${a.to}, ${when})`, tone: 'warn' }
+      case 'blocked': return { text: `auto-update BLOCKED: ${a.detail ?? 'install permission off'} — Settings → Apps → DonutDash POS → Install unknown apps (${when})`, tone: 'bad' }
+      case 'check_failed': return { text: `auto-update: couldn't reach the release server (${when})`, tone: 'warn' }
+      default: return { text: `auto-update FAILED: ${a.detail ?? a.result} (${when})`, tone: 'bad' }
+    }
+  } catch {
+    return null
+  }
+}
 
 function timeAgo(iso: string): string {
   const s = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000))
@@ -385,6 +409,17 @@ export default function AdminDevices() {
                       </>
                     ) : null}
                   </div>
+                  {(() => {
+                    const u = autoUpdateLine(d.auto_update_status)
+                    return u ? (
+                      <div style={{
+                        fontSize: 12, marginTop: 4, fontWeight: u.tone === 'ok' ? 400 : 700,
+                        color: u.tone === 'ok' ? '#059669' : u.tone === 'warn' ? '#B45309' : '#DC2626',
+                      }}>
+                        {u.text}
+                      </div>
+                    ) : null
+                  })()}
                 </div>
                 <div style={{ textAlign: 'right', flexShrink: 0 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: d.online ? '#059669' : '#9CA3AF' }}>

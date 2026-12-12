@@ -56,6 +56,7 @@ interface HeartbeatBody {
   /** Diagnostic: last SPIn response with all digits masked. Never card data.
    *  Here to work out where brand/last-4 live in the envelope. */
   last_spin_shape?: string | null
+  auto_update_status?: string | null
   card_terminal_model?: string | null
   card_terminal_connected?: boolean | null
   card_terminal_checked_at?: string | null
@@ -148,6 +149,9 @@ export async function POST(req: NextRequest) {
         // Capped — this is a diagnostic, not a log store, and an oversized
         // body shouldn't be able to bloat the devices table.
         last_spin_shape: body.last_spin_shape?.slice(0, 2000) || null,
+        // Only overwrite when the register sent one: an older build without
+        // update reporting must not wipe the last known outcome.
+        ...(body.auto_update_status ? { auto_update_status: body.auto_update_status.slice(0, 500) } : {}),
         card_terminal_model: body.card_terminal_model?.trim() || null,
         card_terminal_connected: body.card_terminal_connected ?? null,
         card_terminal_checked_at: body.card_terminal_checked_at || null,
