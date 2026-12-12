@@ -164,6 +164,10 @@ export default async function CityDonutsPage({ params }: { params: Promise<{ cit
   const fees = live.map((s) => s.delivery_fee ?? payCfg.defaultDeliveryFee)
   const feeLow = fees.length ? Math.min(...fees) : payCfg.defaultDeliveryFee
   const radius = Math.max(...live.map((s) => Number((s as Shop & { delivery_radius_miles?: number | null }).delivery_radius_miles ?? MAX_DELIVERY_MILES)), 0) || MAX_DELIVERY_MILES
+  // A shop that only delivers inside the free radius has no per-mile part.
+  const deliveryLine = radius > payCfg.deliveryFreeMiles
+    ? `Delivery starts at $${feeLow.toFixed(2)}, which covers the first ${payCfg.deliveryFreeMiles} miles; it's $${payCfg.deliveryPerExtraMile.toFixed(2)} a mile after that, up to about ${radius} miles from the shop`
+    : `Delivery is $${feeLow.toFixed(2)} anywhere within about ${radius} miles of the shop`
   const boxFrom = drops.length ? Math.min(...drops.map((d) => Number(d.price))) : null
   const shopNames = live.map((s) => s.name)
   const nameList = shopNames.length <= 2 ? shopNames.join(' and ') : `${shopNames.slice(0, -1).join(', ')} and ${shopNames[shopNames.length - 1]}`
@@ -179,7 +183,7 @@ export default async function CityDonutsPage({ params }: { params: Promise<{ cit
     }] : []),
     {
       q: `How much is donut delivery in ${cityName}?`,
-      a: `Delivery starts at $${feeLow.toFixed(2)}, which covers the first ${payCfg.deliveryFreeMiles} miles; it's $${payCfg.deliveryPerExtraMile.toFixed(2)} a mile after that, up to about ${radius} miles from the shop. Most orders arrive in ${DEFAULT_ETA_LABEL}.`,
+      a: `${deliveryLine}. Most orders arrive in ${DEFAULT_ETA_LABEL}.`,
     },
     {
       q: `Can I pick up my order instead of delivery?`,
@@ -188,7 +192,7 @@ export default async function CityDonutsPage({ params }: { params: Promise<{ cit
     {
       q: `What are Surprise Boxes?`,
       a: boxFrom != null
-        ? `Shops in ${cityName} sell their leftover donuts as discounted Surprise Boxes — today from $${boxFrom.toFixed(2)}. Reserve one online and pick it up in the shop's window.`
+        ? `Shops in ${cityName} sell their leftover donuts as discounted Surprise Boxes — currently from $${boxFrom.toFixed(2)}. Reserve one online and pick it up in the shop's window.`
         : `Shops sell their leftover donuts at a big discount as Surprise Boxes, posted most days. Reserve one online and pick it up in the shop's window.`,
     },
   ] : []
@@ -230,7 +234,7 @@ export default async function CityDonutsPage({ params }: { params: Promise<{ cit
         <p style={{ color: '#55556A', margin: '0 0 2rem', maxWidth: 720, lineHeight: 1.6, fontSize: '1.02rem' }}>
           {orderableCount > 0
             ? <>Order fresh donuts, kolaches and coffee from {nameList} in {label} — delivered in about {DEFAULT_ETA_LABEL} or ready for pickup.
-              {priceLow != null ? ` Menu items start at $${priceLow.toFixed(2)}` : ''}{boxFrom != null ? `, and today's Surprise Boxes of leftover donuts are just $${boxFrom.toFixed(2)}` : ''}{priceLow != null || boxFrom != null ? '.' : ''}</>
+              {priceLow != null ? ` Menu items start at $${priceLow.toFixed(2)}` : ''}{boxFrom != null ? `, and Surprise Boxes of leftover donuts are just $${boxFrom.toFixed(2)}` : ''}{priceLow != null || boxFrom != null ? '.' : ''}</>
             : `Discover local donut shops in ${label}. These aren't on DonutDash yet — recommend your favorite to help bring it online.`}
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gridAutoRows: '1fr', gap: '1rem' }}>
@@ -239,7 +243,7 @@ export default async function CityDonutsPage({ params }: { params: Promise<{ cit
 
         {drops.length > 0 && (
           <section style={{ marginTop: '2.5rem', background: 'linear-gradient(135deg, #FF1493 0%, #FF69B4 100%)', color: 'white', borderRadius: 16, padding: '1.25rem 1.5rem' }}>
-            <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800 }}>🎁 Surprise Boxes in {cityName} today</h2>
+            <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800 }}>🎁 Surprise Boxes in {cityName}</h2>
             <ul style={{ margin: '10px 0 12px', paddingLeft: 18, lineHeight: 1.7 }}>
               {drops.map((d) => {
                 const s = shopById.get(d.shop_id)
@@ -291,7 +295,7 @@ export default async function CityDonutsPage({ params }: { params: Promise<{ cit
             <div style={{ background: '#fff', border: '1px solid #F1E3EA', borderRadius: 14, padding: '1.1rem 1.25rem' }}>
               <h2 style={{ fontSize: '1.15rem', fontWeight: 800, margin: '0 0 0.6rem', color: '#1A1A2E' }}>🚗 Delivery &amp; pickup</h2>
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.9rem', lineHeight: 1.7, color: '#444' }}>
-                <li>Delivery from ${feeLow.toFixed(2)} (first {payCfg.deliveryFreeMiles} miles), up to about {radius} miles from the shop</li>
+                <li>{deliveryLine}</li>
                 <li>Most orders arrive in {DEFAULT_ETA_LABEL}</li>
                 <li>Pickup is free — order ahead and skip the line</li>
                 <li>Schedule an order for later, even while the shop is closed</li>
