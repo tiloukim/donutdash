@@ -1,5 +1,6 @@
 import { MetadataRoute } from 'next'
 import { createServiceClient } from '@/lib/supabase/server'
+import { servedTowns, townSlug } from '@/lib/nearby-towns'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = 'https://donutdash.app'
@@ -109,7 +110,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const supabase = createServiceClient()
     const { data: shops } = await supabase
       .from('dd_shops')
-      .select('slug, created_at, is_claimed, city, state')
+      .select('slug, created_at, is_claimed, city, state, lat, lng, delivery_radius_miles')
       .eq('is_active', true)
 
     if (shops) {
@@ -129,6 +130,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           cities.add(`${String(shop.city).toLowerCase().trim().replace(/\s+/g, '-')}-${String(shop.state).toLowerCase().trim()}`)
         }
       }
+      // …and a "donut delivery in <town>" page for every nearby town a live
+      // shop delivers to (lib/nearby-towns).
+      for (const t of servedTowns(live)) cities.add(townSlug(t))
       cityPages = [...cities].map((slug) => ({
         url: `${baseUrl}/donuts/${slug}`,
         lastModified: new Date(),
