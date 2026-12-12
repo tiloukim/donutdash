@@ -43,12 +43,13 @@ async function isAdmin(): Promise<boolean> {
 
 export async function GET(req: NextRequest) {
   const isCron = req.headers.get('authorization') === `Bearer ${process.env.CRON_SECRET}`
-  // The setup check (?check=1, no email) can also be opened in a browser by a
-  // signed-in admin; the report itself only runs from the cron.
+  // The setup check (?check=1, no email), verification and ?send=1 can also
+  // be opened in a browser by a signed-in admin.
   // ?verify=token / ?verify=confirm — the service account verifying the site
   // itself (see lib/search-console.ts). Admin-only, like ?check.
   const verify = req.nextUrl.searchParams.get('verify')
-  const checkOnly = !!req.nextUrl.searchParams.get('check') || !!verify
+  // ?send=1 — a signed-in admin sending the report now rather than Monday.
+  const checkOnly = !!req.nextUrl.searchParams.get('check') || !!verify || !!req.nextUrl.searchParams.get('send')
   if (!isCron && !(checkOnly && (await isAdmin()))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
