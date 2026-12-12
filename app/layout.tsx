@@ -45,15 +45,16 @@ export const metadata: Metadata = {
     icon: '/favicon-48.png',
     apple: '/apple-touch-icon.png',
   },
-  metadataBase: new URL('https://www.donutdash.app'),
-  alternates: {
-    canonical: '/',
-  },
+  // The site lives at donutdash.app (www redirects there). No site-wide
+  // canonical: a canonical of '/' here was inherited by every page that
+  // didn't set its own, telling Google /shops, /surprise-boxes and the rest
+  // were copies of the home page. Pages that need one set it themselves.
+  metadataBase: new URL('https://donutdash.app'),
   openGraph: {
     title: 'Donut Delivery in Tyler and East Texas | Fresh Donuts | Delivered Fast',
     description:
       'Order fresh donuts delivered to your door. Browse local donut shops in Tyler and East Texas.',
-    url: 'https://www.donutdash.app',
+    url: 'https://donutdash.app',
     siteName: 'DonutDash',
     images: [
       {
@@ -104,8 +105,8 @@ export default function RootLayout({
                   '@type': 'Organization',
                   name: 'DonutDash',
                   legalName: 'DonutDash Technologies LLC',
-                  url: 'https://www.donutdash.app',
-                  logo: 'https://www.donutdash.app/logo.png',
+                  url: 'https://donutdash.app',
+                  logo: 'https://donutdash.app/logo.png',
                   sameAs: ['https://www.facebook.com/profile.php?id=61575586874091'],
                   contactPoint: {
                     '@type': 'ContactPoint',
@@ -115,12 +116,12 @@ export default function RootLayout({
                 },
                 {
                   '@type': 'LocalBusiness',
-                  '@id': 'https://www.donutdash.app/#localbusiness',
+                  '@id': 'https://donutdash.app/#localbusiness',
                   name: 'DonutDash',
                   description:
                     'Donut delivery platform serving Tyler, TX and East Texas. Order fresh donuts from local shops delivered to your door.',
-                  url: 'https://www.donutdash.app',
-                  image: 'https://www.donutdash.app/logo.png',
+                  url: 'https://donutdash.app',
+                  image: 'https://donutdash.app/logo.png',
                   address: {
                     '@type': 'PostalAddress',
                     addressLocality: 'Tyler',

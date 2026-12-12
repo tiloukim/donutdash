@@ -40,6 +40,20 @@ async function getMenu(shopId: string): Promise<MenuItem[]> {
   return (data || []) as MenuItem[]
 }
 
+type HoursRow = { day_of_week: number; open_time: string; close_time: string; is_closed: boolean }
+
+async function getHours(shopId: string): Promise<HoursRow[]> {
+  const svc = createServiceClient()
+  const { data } = await svc
+    .from('dd_business_hours')
+    .select('day_of_week, open_time, close_time, is_closed')
+    .eq('shop_id', shopId)
+    .order('day_of_week')
+  return (data || []) as HoursRow[]
+}
+
+const SCHEMA_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
 export async function generateStaticParams() {
   try {
     const svc = createServiceClient()
@@ -104,6 +118,8 @@ export default async function ShopDetailPage({
   const { slug } = await params
   const shop = await getShop(slug)
   const menu = shop ? await getMenu(shop.id) : []
+  const hours = shop ? await getHours(shop.id) : []
+  const openDays = hours.filter((h) => !h.is_closed)
 
   // Restaurant + Menu structured data. This is what lets a search result
   // show the shop's address, rating and price range rather than a bare link,
@@ -127,12 +143,29 @@ export default async function ShopDetailPage({
           ...(shop.zip ? { postalCode: shop.zip } : {}),
           addressCountry: 'US',
         },
-        ...(shop.rating
+        // Map pin and opening hours: what lets Google place the shop in local
+        // results and say "Open now". Straight from the shop's Hours page.
+        ...(shop.lat != null && shop.lng != null
+          ? { geo: { '@type': 'GeoCoordinates', latitude: Number(shop.lat), longitude: Number(shop.lng) } }
+          : {}),
+        ...(openDays.length
+          ? {
+              openingHoursSpecification: openDays.map((h) => ({
+                '@type': 'OpeningHoursSpecification',
+                dayOfWeek: SCHEMA_DAYS[h.day_of_week],
+                opens: h.open_time.slice(0, 5),
+                closes: h.close_time.slice(0, 5),
+              })),
+            }
+          : {}),
+        // Only real reviews. This used to claim "1 review" for a shop with
+        // none, and Google penalises ratings that aren't backed by reviews.
+        ...(shop.rating && shop.review_count > 0
           ? {
               aggregateRating: {
                 '@type': 'AggregateRating',
                 ratingValue: shop.rating,
-                reviewCount: shop.review_count || 1,
+                reviewCount: shop.review_count,
               },
             }
           : {}),

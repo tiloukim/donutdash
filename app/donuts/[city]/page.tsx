@@ -57,7 +57,7 @@ export async function generateMetadata({ params }: { params: Promise<{ city: str
   return {
     title: `Best Donut Shops in ${label} | DonutDash`,
     description: `Order fresh donuts, kolaches, and coffee from local donut shops in ${label}. Donut delivery near you with DonutDash.`,
-    alternates: { canonical: `https://www.donutdash.app/donuts/${slug}` },
+    alternates: { canonical: `https://donutdash.app/donuts/${slug}` },
   }
 }
 
@@ -85,7 +85,7 @@ export default async function CityDonutsPage({ params }: { params: Promise<{ cit
       '@type': 'ListItem',
       position: i + 1,
       name: s.name,
-      url: `https://www.donutdash.app/shops/${s.slug}`,
+      url: `https://donutdash.app/shops/${s.slug}`,
     })),
   }
 

@@ -13,6 +13,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 1,
     },
     {
+      // Leftover-donut deals, refreshed daily by the shops.
+      url: `${baseUrl}/surprise-boxes`,
+      lastModified: new Date(),
+      changeFrequency: 'daily',
+      priority: 0.9,
+    },
+    {
       url: `${baseUrl}/shops`,
       lastModified: new Date(),
       changeFrequency: 'daily',
@@ -97,26 +104,41 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // so indexing them would create thin pages. (Fixed: was querying a nonexistent
   // `shops` table + `updated_at` column; the real table is `dd_shops`.)
   let shopPages: MetadataRoute.Sitemap = []
+  let cityPages: MetadataRoute.Sitemap = []
   try {
     const supabase = createServiceClient()
     const { data: shops } = await supabase
       .from('dd_shops')
-      .select('slug, created_at, is_claimed')
+      .select('slug, created_at, is_claimed, city, state')
       .eq('is_active', true)
 
     if (shops) {
-      shopPages = shops
-        .filter((shop) => shop.slug && shop.is_claimed !== false)
-        .map((shop) => ({
-          url: `${baseUrl}/shops/${shop.slug}`,
-          lastModified: new Date(shop.created_at || new Date()),
-          changeFrequency: 'daily' as const,
-          priority: 0.8,
-        }))
+      const live = shops.filter((shop) => shop.slug && shop.is_claimed !== false)
+      shopPages = live.map((shop) => ({
+        url: `${baseUrl}/shops/${shop.slug}`,
+        lastModified: new Date(shop.created_at || new Date()),
+        changeFrequency: 'daily' as const,
+        priority: 0.8,
+      }))
+      // A "donut shops in <city>" page for every town with a live shop —
+      // the same slugs /donuts/[city] pre-renders, so a new town is listed
+      // the day its first shop goes live.
+      const cities = new Set<string>()
+      for (const shop of live) {
+        if (shop.city && shop.state) {
+          cities.add(`${String(shop.city).toLowerCase().trim().replace(/\s+/g, '-')}-${String(shop.state).toLowerCase().trim()}`)
+        }
+      }
+      cityPages = [...cities].map((slug) => ({
+        url: `${baseUrl}/donuts/${slug}`,
+        lastModified: new Date(),
+        changeFrequency: 'daily' as const,
+        priority: 0.8,
+      }))
     }
   } catch {
     // If DB fetch fails, return static pages only
   }
 
-  return [...staticPages, ...shopPages]
+  return [...staticPages, ...shopPages, ...cityPages]
 }
