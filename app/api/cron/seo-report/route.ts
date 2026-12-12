@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import sitemap from '@/app/sitemap'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { sendEmail } from '@/lib/sms'
-import { searchConsoleAccess, searchConsoleConfigured, weeklySeoReport, type SearchRow } from '@/lib/search-console'
+import {
+  confirmSiteVerification, searchConsoleAccess, searchConsoleConfigured, siteVerificationToken, weeklySeoReport, type SearchRow,
+} from '@/lib/search-console'
 
 // Weekly SEO report (vercel.json, Mondays). Google Search Console's last full
 // week vs the week before: clicks, impressions, average position, top search
@@ -43,7 +45,10 @@ export async function GET(req: NextRequest) {
   const isCron = req.headers.get('authorization') === `Bearer ${process.env.CRON_SECRET}`
   // The setup check (?check=1, no email) can also be opened in a browser by a
   // signed-in admin; the report itself only runs from the cron.
-  const checkOnly = !!req.nextUrl.searchParams.get('check')
+  // ?verify=token / ?verify=confirm — the service account verifying the site
+  // itself (see lib/search-console.ts). Admin-only, like ?check.
+  const verify = req.nextUrl.searchParams.get('verify')
+  const checkOnly = !!req.nextUrl.searchParams.get('check') || !!verify
   if (!isCron && !(checkOnly && (await isAdmin()))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
@@ -52,6 +57,13 @@ export async function GET(req: NextRequest) {
   }
   // ?check=1 — setup check only, no email: does the key sign in and which
   // Search Console properties can it see?
+  if (verify === 'token') {
+    try { return NextResponse.json({ metaContent: await siteVerificationToken() }) }
+    catch (e) { return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 }) }
+  }
+  if (verify === 'confirm') {
+    return NextResponse.json(await confirmSiteVerification())
+  }
   if (req.nextUrl.searchParams.get('check')) {
     return NextResponse.json({ site: process.env.GSC_SITE_URL, ...(await searchConsoleAccess()) })
   }

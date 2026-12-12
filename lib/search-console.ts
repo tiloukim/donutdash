@@ -18,16 +18,20 @@ export function searchConsoleConfigured(): boolean {
   return !!process.env.GSC_SERVICE_ACCOUNT_JSON && !!process.env.GSC_SITE_URL
 }
 
+// The property the report reads. GSC_SITE_URL, unless the service account
+// can't see it but can see the URL-prefix property it verified itself (see
+// confirmSiteVerification) — set per run by weeklySeoReport.
+let activeSite: string | null = null
 function siteUrl(): string {
-  return process.env.GSC_SITE_URL!
+  return activeSite ?? process.env.GSC_SITE_URL!
 }
 
-async function accessToken(): Promise<string> {
+async function accessToken(scope = SCOPE): Promise<string> {
   const sa = JSON.parse(process.env.GSC_SERVICE_ACCOUNT_JSON!) as ServiceAccount
   const now = Math.floor(Date.now() / 1000)
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
   const unsigned = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({
-    iss: sa.client_email, scope: SCOPE, aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600,
+    iss: sa.client_email, scope, aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600,
   })}`
   const sig = crypto.createSign('RSA-SHA256').update(unsigned).sign(sa.private_key.replace(/\\n/g, '\n'), 'base64url')
   const res = await fetch('https://oauth2.googleapis.com/token', {
@@ -53,6 +57,49 @@ export async function searchConsoleAccess(): Promise<{ signedIn: boolean; sites:
   } catch (e) {
     return { signedIn: false, sites: [], error: e instanceof Error ? e.message : String(e) }
   }
+}
+
+// ---------- self-verification ----------
+//
+// Search Console refused to add the service account as a user ("email not
+// found"), so it verifies the URL-prefix property itself through the Site
+// Verification API with a META tag — the same way a person proves they own a
+// site — and becomes a verified owner. Needs the Site Verification API enabled
+// in the service account's Google Cloud project.
+
+export const SELF_VERIFY_SITE = 'https://donutdash.app/'
+const VERIFY_SCOPE = 'https://www.googleapis.com/auth/siteverification'
+
+/** Step 1: the meta-tag code Google wants on the home page. */
+export async function siteVerificationToken(): Promise<string> {
+  const token = await accessToken(VERIFY_SCOPE)
+  const res = await fetch('https://www.googleapis.com/siteVerification/v1/token', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ site: { type: 'SITE', identifier: SELF_VERIFY_SITE }, verificationMethod: 'META' }),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(`Site Verification: ${data.error?.message || res.status}`)
+  // '<meta name="google-site-verification" content="XYZ" />' → 'XYZ'
+  return String(data.token).match(/content="([^"]+)"/)?.[1] ?? String(data.token)
+}
+
+/** Step 2 (after the tag is live): verify, then add the property to the
+ *  service account's Search Console list. */
+export async function confirmSiteVerification(): Promise<{ verified: boolean; added: boolean; detail?: string }> {
+  const vToken = await accessToken(VERIFY_SCOPE)
+  const v = await fetch('https://www.googleapis.com/siteVerification/v1/webResource?verificationMethod=META', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${vToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ site: { type: 'SITE', identifier: SELF_VERIFY_SITE } }),
+  })
+  const vData = await v.json()
+  if (!v.ok) return { verified: false, added: false, detail: vData.error?.message || String(v.status) }
+  const wToken = await accessToken('https://www.googleapis.com/auth/webmasters')
+  const a = await fetch(`https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(SELF_VERIFY_SITE)}`, {
+    method: 'PUT', headers: { Authorization: `Bearer ${wToken}` },
+  })
+  return { verified: true, added: a.ok, detail: a.ok ? undefined : `sites.add ${a.status}` }
 }
 
 export interface SearchRow { keys: string[]; clicks: number; impressions: number; ctr: number; position: number }
@@ -107,6 +154,13 @@ function sum(rows: SearchRow[]) {
  *  plus sitemap health and the index status of `urls`. */
 export async function weeklySeoReport(urls: string[]): Promise<WeeklySeo> {
   const token = await accessToken()
+  // Read GSC_SITE_URL if the account can see it, otherwise the property it
+  // verified itself.
+  const list = await fetch('https://www.googleapis.com/webmasters/v3/sites', { headers: { Authorization: `Bearer ${token}` } })
+    .then((r) => r.json()).catch(() => ({})) as { siteEntry?: { siteUrl: string }[] }
+  const visible = (list.siteEntry ?? []).map((s) => s.siteUrl)
+  activeSite = visible.includes(process.env.GSC_SITE_URL!) ? process.env.GSC_SITE_URL!
+    : visible.includes(SELF_VERIFY_SITE) ? SELF_VERIFY_SITE : null
   const end = new Date(Date.now() - 3 * 86400000)
   const start = new Date(end.getTime() - 6 * 86400000)
   const pEnd = new Date(start.getTime() - 86400000)
