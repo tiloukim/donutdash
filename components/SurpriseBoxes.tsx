@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { formatPickupWindow, type PublicSurpriseDrop } from '@/lib/surprise-boxes'
+import { optImg } from '@/lib/img'
 
 export interface BoxDistance {
   /** Driving miles when the routing service answered, straight line otherwise. */
@@ -150,7 +151,7 @@ export function SurpriseBoxCard({ drop, showShop, distance }: { drop: PublicSurp
         <div style={{
           height: 110,
           background: drop.shop.image_url
-            ? `url(${drop.shop.image_url}) center/cover no-repeat`
+            ? `url(${optImg(drop.shop.image_url, 640)}) center/cover no-repeat`
             : 'linear-gradient(135deg, #FF1493 0%, #FF69B4 100%)',
         }} />
       )}
@@ -202,8 +203,10 @@ export function SurpriseBoxCard({ drop, showShop, distance }: { drop: PublicSurp
  * Live Surprise Box drops. Renders nothing when there are none, so it can sit
  * on a page permanently. Pass shopId to show one shop's drop only.
  */
-export default function SurpriseBoxesRow({ shopId, title }: { shopId?: string; title?: string }) {
-  const [drops, setDrops] = useState<PublicSurpriseDrop[]>([])
+/** `reserveHeight` holds the row's space while it loads, so the sections
+ *  below don't jump down when it appears (it collapses if nothing is on sale). */
+export default function SurpriseBoxesRow({ shopId, title, reserveHeight }: { shopId?: string; title?: string; reserveHeight?: number }) {
+  const [drops, setDrops] = useState<PublicSurpriseDrop[] | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -211,17 +214,19 @@ export default function SurpriseBoxesRow({ shopId, title }: { shopId?: string; t
     fetch(url)
       .then((r) => (r.ok ? r.json() : { drops: [] }))
       .then((d) => { if (!cancelled) setDrops(d.drops || []) })
-      .catch(() => {})
+      .catch(() => { if (!cancelled) setDrops([]) })
     return () => { cancelled = true }
   }, [shopId])
 
   // Distance only when the visitor already shared their location — the home
   // page shouldn't open with a permission prompt.
-  const { located, distanceFor } = useBoxDistances(drops.length ? drops : null, { ask: false })
+  const { located, distanceFor } = useBoxDistances(drops?.length ? drops : null, { ask: false })
+  const list = drops ?? []
   const shown = located
-    ? drops.slice().sort((a, b) => (distanceFor(a)?.miles ?? Infinity) - (distanceFor(b)?.miles ?? Infinity))
-    : drops
+    ? list.slice().sort((a, b) => (distanceFor(a)?.miles ?? Infinity) - (distanceFor(b)?.miles ?? Infinity))
+    : list
 
+  if (drops === null) return reserveHeight ? <div style={{ height: reserveHeight }} /> : null
   if (drops.length === 0) return null
 
   return (

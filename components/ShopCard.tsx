@@ -5,6 +5,7 @@ import type { Shop } from '@/lib/types'
 import DonutIcon from './DonutIcon'
 import { estimateDeliveryEta, DEFAULT_ETA_LABEL } from '@/lib/eta'
 import { useOpenStatus } from '@/lib/use-open-status'
+import { optImg } from '@/lib/img'
 
 function StarRating({ rating }: { rating: number }) {
   const stars = []
@@ -58,7 +59,7 @@ export default function ShopCard({ shop, isFavorited, onToggleFavorite }: ShopCa
             width: '100%',
             aspectRatio: '1',
             background: shop.image_url
-              ? `url(${shop.image_url}) center/cover no-repeat`
+              ? `url(${optImg(shop.image_url, 640)}) center/cover no-repeat`
               : 'linear-gradient(135deg, #FFE4F1 0%, #FFD6E8 50%, #FFC0D9 100%)',
             display: 'flex',
             alignItems: 'center',

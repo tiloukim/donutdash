@@ -10,6 +10,7 @@ import SurpriseBoxesRow from '@/components/SurpriseBoxes'
 import { useCart } from '@/lib/cart-context'
 import { trackEngagement } from '@/lib/track'
 import type { Shop, MenuItem } from '@/lib/types'
+import { optImg } from '@/lib/img'
 
 const CATEGORIES = [
   { key: 'all', label: 'All' },
@@ -175,7 +176,7 @@ export default function ShopDetailClient({
         width: '100%',
         height: 'clamp(200px, 25vw, 350px)',
         background: shop.banner_url
-          ? `url(${shop.banner_url}) center/cover no-repeat`
+          ? `url(${optImg(shop.banner_url, 1920)}) center/cover no-repeat`
           : 'linear-gradient(135deg, #FF1493 0%, #FF69B4 50%, #FFB6C1 100%)',
         display: 'flex',
         alignItems: 'flex-end',

@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
+import { optImg } from '@/lib/img'
 
 function getRole(): string {
   if (typeof document === 'undefined') return 'customer'
@@ -93,7 +94,7 @@ export default function Footer() {
         {/* Logo */}
         <div style={{ textAlign: 'center', marginBottom: '1.25rem' }}>
           <Link href="/">
-            <img src="/DonutDashfooterlogo.png" alt="DonutDash" className="dd-footer-logo" style={{ width: 'auto', filter: 'brightness(1.1)', display: 'block', margin: '0 auto' }} />
+            <img src={optImg('/DonutDashfooterlogo.png', 640)} loading="lazy" alt="DonutDash" className="dd-footer-logo" style={{ width: 'auto', filter: 'brightness(1.1)', display: 'block', margin: '0 auto' }} />
           </Link>
           <p className="dd-footer-tagline" style={{ color: 'rgba(255,255,255,0.5)', lineHeight: 1.4, maxWidth: '320px', margin: '0.5rem auto 0' }}>
             Delicious donuts delivered fast to your door.

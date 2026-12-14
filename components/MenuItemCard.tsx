@@ -5,6 +5,7 @@ import { useCart } from '@/lib/cart-context'
 import { trackEngagement } from '@/lib/track'
 import { onlineItemPrice, onlineOptionPrice } from '@/lib/menu-pricing'
 import type { MenuItem, VariantOption } from '@/lib/types'
+import { optImg } from '@/lib/img'
 
 interface MenuItemCardProps {
   item: MenuItem
@@ -210,8 +211,9 @@ export default function MenuItemCard({ item, shopId, shopName, shopIsUnclaimed, 
         }}>
           {item.image_url
             ? <img
-                src={`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/shop-images/item-cutouts/${item.id}.png`}
-                onError={e => { const t = e.currentTarget; if (t.src.includes('item-cutouts')) t.src = item.image_url! }}
+                src={optImg(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/shop-images/item-cutouts/${item.id}.png`, 384)}
+                loading="lazy"
+                onError={e => { const t = e.currentTarget; if (t.src.includes('item-cutouts')) t.src = optImg(item.image_url, 384) }}
                 alt={item.name}
                 style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', padding: '8px', filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.12))' }}
               />
@@ -318,8 +320,8 @@ export default function MenuItemCard({ item, shopId, shopName, shopIsUnclaimed, 
             }}>
               {item.image_url
                 ? <img
-                    src={`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/shop-images/item-cutouts/${item.id}.png`}
-                    onError={e => { const t = e.currentTarget; if (t.src.includes('item-cutouts')) t.src = item.image_url! }}
+                    src={optImg(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/shop-images/item-cutouts/${item.id}.png`, 640)}
+                    onError={e => { const t = e.currentTarget; if (t.src.includes('item-cutouts')) t.src = optImg(item.image_url, 640) }}
                     alt={item.name}
                     style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', padding: '16px', filter: 'drop-shadow(0 8px 14px rgba(0,0,0,0.14))' }}
                   />

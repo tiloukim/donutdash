@@ -12,6 +12,7 @@ import { MAX_DELIVERY_MILES } from '@/lib/constants'
 import { formatPickupWindow } from '@/lib/surprise-boxes'
 import { estimateDeliveryEta } from '@/lib/eta'
 import { TOWNS, townSlug, shopsServing, servedTowns, type Town } from '@/lib/nearby-towns'
+import { optImg } from '@/lib/img'
 
 async function getLiveShops(): Promise<Shop[]> {
   const { data } = await createServiceClient().from('dd_shops').select('*').eq('is_active', true).eq('is_claimed', true)
@@ -304,7 +305,7 @@ export default async function CityDonutsPage({ params }: { params: Promise<{ cit
                 const s = shopById.get(it.shop_id)
                 return (
                   <Link key={it.id} href={`/shops/${s?.slug ?? ''}`} style={{ textDecoration: 'none', color: '#1A1A2E', background: '#fff', border: '1px solid #F1E3EA', borderRadius: 12, overflow: 'hidden' }}>
-                    <div style={{ height: 110, background: `#FFF7FB url(${it.image_url}) center/contain no-repeat` }} />
+                    <div style={{ height: 110, background: `#FFF7FB url(${optImg(it.image_url, 384)}) center/contain no-repeat` }} />
                     <div style={{ padding: '8px 10px' }}>
                       <div style={{ fontWeight: 700, fontSize: '0.85rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.name}</div>
                       <div style={{ fontSize: '0.8rem', color: '#77778A' }}>${onlineItemPrice(it).toFixed(2)} · {s?.name}</div>
@@ -478,7 +479,7 @@ async function DeliveryTownPage({ town, serving }: { town: Town; serving: { shop
                 const s = shopById.get(it.shop_id)
                 return (
                   <Link key={it.id} href={`/shops/${s?.slug ?? ''}`} style={{ textDecoration: 'none', color: '#1A1A2E', background: '#fff', border: '1px solid #F1E3EA', borderRadius: 12, overflow: 'hidden' }}>
-                    <div style={{ height: 110, background: `#FFF7FB url(${it.image_url}) center/contain no-repeat` }} />
+                    <div style={{ height: 110, background: `#FFF7FB url(${optImg(it.image_url, 384)}) center/contain no-repeat` }} />
                     <div style={{ padding: '8px 10px' }}>
                       <div style={{ fontWeight: 700, fontSize: '0.85rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.name}</div>
                       <div style={{ fontSize: '0.8rem', color: '#77778A' }}>${onlineItemPrice(it).toFixed(2)} · {s?.name}</div>
