@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import { preload } from 'react-dom'
+import { optImg } from '@/lib/img'
 import { createServiceClient } from '@/lib/supabase/server'
 import type { Shop, MenuItem } from '@/lib/types'
 import ShopDetailClient from './ShopDetailClient'
@@ -120,6 +122,8 @@ export default async function ShopDetailPage({
   const menu = shop ? await getMenu(shop.id) : []
   const hours = shop ? await getHours(shop.id) : []
   const openDays = hours.filter((h) => !h.is_closed)
+  // The banner is the largest thing on screen; start fetching it with the HTML.
+  if (shop?.banner_url) preload(optImg(shop.banner_url, 1920), { as: 'image', fetchPriority: 'high' })
 
   // Restaurant + Menu structured data. This is what lets a search result
   // show the shop's address, rating and price range rather than a bare link,
