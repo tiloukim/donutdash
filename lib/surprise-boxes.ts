@@ -6,9 +6,38 @@ import { DEFAULT_SHOP_TIMEZONE } from '@/lib/time-format'
 /** DonutDash's whole cut per box, paid by the customer as the service fee. */
 export const SURPRISE_BOX_FEE = 1
 
-/** "$1" / "$1.50" — the per-box fee as it reads in copy. */
-export function formatBoxFee(fee: number): string {
-  return Number.isInteger(fee) ? `$${fee}` : `$${fee.toFixed(2)}`
+/**
+ * The service fee charged on a Surprise Box order, sized so DonutDash keeps
+ * exactly `keepPerBox` per box after the card processor's cut.
+ *
+ * The processor takes pct% + flat off the whole charge (box + fee + tax), so
+ * the fee is grossed up to cover that. It is one service fee that every
+ * customer pays the same way whatever they pay with — NOT a separate card
+ * fee line, which card-network rules treat as a surcharge (registration,
+ * caps, no surcharging debit). Rounded up to the cent so the platform never
+ * nets less than the setting.
+ */
+export function surpriseBoxServiceFee(input: {
+  keepPerBox: number
+  quantity: number
+  subtotal: number
+  taxRate: number                       // fraction, e.g. 0.0825
+  processor: { pct: number; flat: number } // pct as a percent, e.g. 2.6
+}): number {
+  const { keepPerBox, quantity, subtotal, taxRate, processor } = input
+  const target = keepPerBox * quantity
+  if (!(target > 0)) return 0
+  const p = processor.pct / 100
+  const cents = (n: number) => Math.round(n * 100) / 100
+  const net = (fee: number) => {
+    const tax = cents((subtotal + fee) * taxRate)
+    const total = cents(subtotal + fee + tax)
+    return fee - cents(total * p + processor.flat)
+  }
+  // Closed form, then nudge up a cent at a time to absorb rounding.
+  let fee = Math.ceil(((target + processor.flat + p * subtotal * (1 + taxRate)) / (1 - p * (1 + taxRate))) * 100) / 100
+  while (net(fee) < target - 1e-9) fee = cents(fee + 0.01)
+  return fee
 }
 /** Most boxes one customer can buy from a single drop. */
 export const SURPRISE_BOX_MAX_PER_ORDER = 2

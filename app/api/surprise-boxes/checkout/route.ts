@@ -4,7 +4,7 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { notifyAdmins, sendEmail, sendSMS, sendOrderEmail, buildOrderEmailHtml } from '@/lib/sms'
 import {
-  DROP_COLUMNS, SURPRISE_BOX_MAX_PER_ORDER, formatPickupWindow, isOnSale,
+  DROP_COLUMNS, SURPRISE_BOX_MAX_PER_ORDER, surpriseBoxServiceFee, formatPickupWindow, isOnSale,
 } from '@/lib/surprise-boxes'
 import crypto from 'crypto'
 import { getPayConfig } from '@/lib/pay-config'
@@ -90,9 +90,14 @@ export async function POST(request: NextRequest) {
 
     const price = Number(drop.price)
     const subtotal = money(price * quantity)
-    const { surpriseBoxFee } = await getPayConfig()
-    const serviceFee = money(surpriseBoxFee * quantity)
+    const cfg = await getPayConfig()
     const taxRate = shop.tax_rate ? Number(shop.tax_rate) / 100 : 0
+    // DonutDash keeps surprise_box_fee per box; the card processing cost is
+    // built into the one service fee (see surpriseBoxServiceFee).
+    const serviceFee = surpriseBoxServiceFee({
+      keepPerBox: cfg.surpriseBoxFee, quantity, subtotal, taxRate,
+      processor: { pct: cfg.processorPct, flat: cfg.processorFlat },
+    })
     const tax = money((subtotal + serviceFee) * taxRate)
     const total = money(subtotal + serviceFee + tax)
     const pickupWindow = formatPickupWindow(drop.pickup_start, drop.pickup_end, shop.timezone)

@@ -30,9 +30,9 @@ export async function GET(req: NextRequest) {
       return { ...d, price: Number(d.price), worth: d.worth == null ? null : Number(d.worth), left: d.quantity - d.sold, shop }
     })
 
-  const { surpriseBoxFee } = await getPayConfig()
+  const cfg = await getPayConfig()
   return NextResponse.json(
-    { drops, fee: surpriseBoxFee },
+    { drops, fee: cfg.surpriseBoxFee, processor: { pct: cfg.processorPct, flat: cfg.processorFlat } },
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }

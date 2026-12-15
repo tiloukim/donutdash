@@ -19,9 +19,10 @@ const FIELDS: SettingField[] = [
   { key: 'driver_per_mile', label: 'Driver Per-Mile Rate (after free miles)', suffix: '$', defaultValue: '0.50' },
   { key: 'shop_commission_rate', label: 'Shop Commission Rate', suffix: '%', defaultValue: '20' },
   { key: 'min_order_amount', label: 'Minimum Order Amount', suffix: '$', defaultValue: '10' },
-  // Per box, paid by the customer on top of the shop's box price (shops pay
-  // no commission on boxes). Read by lib/pay-config at Surprise Box checkout.
-  { key: 'surprise_box_fee', label: 'Surprise Box Fee (per box, paid by customer)', suffix: '$', defaultValue: '1.00' },
+  // What DonutDash keeps per box. The customer's service fee is this plus the
+  // card processing on the order (surpriseBoxServiceFee); shops pay no
+  // commission on boxes. Read by lib/pay-config at Surprise Box checkout.
+  { key: 'surprise_box_fee', label: 'Surprise Box Fee — DonutDash keeps per box (card fee added to customer)', suffix: '$', defaultValue: '1.00' },
 ]
 
 // Welcome promo (platform-wide first-order discount). Stored in the same

@@ -23,6 +23,7 @@ import {
   SHOP_COMMISSION_RATE,
 } from './constants'
 import { SURPRISE_BOX_FEE } from './surprise-boxes'
+import { DEFAULT_PROCESSOR_FLAT, DEFAULT_PROCESSOR_PCT } from './processing-fee'
 
 export interface PayConfig {
   driverBasePay: number       // $ per delivery
@@ -34,7 +35,9 @@ export interface PayConfig {
   deliveryPerExtraMile: number // $ charged per mile beyond the free radius
   shopCommissionRate: number  // fraction, e.g. 0.20
   minOrderAmount: number      // $
-  surpriseBoxFee: number      // $ per Surprise Box, paid by the customer
+  surpriseBoxFee: number      // $ DonutDash keeps per Surprise Box (card fee is added on top)
+  processorPct: number        // card processor percent, e.g. 2.6
+  processorFlat: number       // card processor flat $ per charge
 }
 
 export const FALLBACK_PAY_CONFIG: PayConfig = {
@@ -48,6 +51,8 @@ export const FALLBACK_PAY_CONFIG: PayConfig = {
   shopCommissionRate:   SHOP_COMMISSION_RATE,
   minOrderAmount:       MIN_ORDER_AMOUNT,
   surpriseBoxFee:       SURPRISE_BOX_FEE,
+  processorPct:         DEFAULT_PROCESSOR_PCT,
+  processorFlat:        DEFAULT_PROCESSOR_FLAT,
 }
 
 // Convert the (key, value) string rows from dd_platform_settings into
@@ -75,6 +80,8 @@ function rowsToConfig(rows: { key: string; value: string }[]): PayConfig {
     shopCommissionRate:   num('shop_commission_rate',  SHOP_COMMISSION_RATE * 100) / 100,
     minOrderAmount:       num('min_order_amount',      MIN_ORDER_AMOUNT),
     surpriseBoxFee:       num('surprise_box_fee',      SURPRISE_BOX_FEE),
+    processorPct:         num('payment_processor_pct', DEFAULT_PROCESSOR_PCT),
+    processorFlat:        num('payment_processor_flat', DEFAULT_PROCESSOR_FLAT),
   }
 }
 
