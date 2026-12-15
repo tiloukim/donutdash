@@ -1305,7 +1305,7 @@ export default function HomeClient({ initialSponsors = [] }: { initialSponsors?:
             {/* Right: DonutDash mobile app */}
             <div style={{ flex: '1 1 380px', display: 'flex', justifyContent: 'center' }}>
               <img
-                src={optImg('/hero-app-v2.png', 1080)}
+                src={optImg('/hero-app-v3.png', 1080)}
                 alt="DonutDash mobile app"
                 fetchPriority="high"
                 style={{ width: '100%', maxWidth: '440px', height: 'auto', display: 'block', filter: 'drop-shadow(0 16px 30px rgba(0,0,0,0.14))' }}
@@ -1576,7 +1576,7 @@ export default function HomeClient({ initialSponsors = [] }: { initialSponsors?:
               <p style={{ color: '#9A9AA8', fontSize: '0.82rem', margin: '0.75rem 0 0' }}>Android coming soon</p>
             </div>
             <div style={{ flex: '1 1 300px', display: 'flex', justifyContent: 'center' }}>
-              <img src={optImg('/hero-app-v2.png', 828)} loading="lazy" alt="DonutDash mobile app" style={{ width: '100%', maxWidth: '380px', height: 'auto', filter: 'drop-shadow(0 16px 26px rgba(0,0,0,0.12))' }} />
+              <img src={optImg('/hero-app-v3.png', 828)} loading="lazy" alt="DonutDash mobile app" style={{ width: '100%', maxWidth: '380px', height: 'auto', filter: 'drop-shadow(0 16px 26px rgba(0,0,0,0.12))' }} />
             </div>
           </div>
         </section>
