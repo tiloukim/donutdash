@@ -86,3 +86,8 @@ export function formatPickupWindow(startISO: string, endISO: string, timeZone?: 
     : new Date(startISO).toLocaleDateString('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric' })
   return `${prefix} ${t(startISO)} – ${t(endISO)}`
 }
+
+/** localStorage key set by the "Join DonutDash" button on /surprise-boxes:
+ *  the owner is joining only to sell Surprise Boxes. /partner-setup reads it
+ *  to create a surprise_only shop, then clears it. */
+export const JOIN_PLAN_KEY = 'dd_join_plan'

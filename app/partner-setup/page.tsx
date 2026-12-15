@@ -4,6 +4,11 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useAuth } from '@/lib/auth-context'
+import { JOIN_PLAN_KEY } from '@/lib/surprise-boxes'
+
+function readJoinPlan(): string | null {
+  try { return localStorage.getItem(JOIN_PLAN_KEY) } catch { return null }
+}
 
 export default function ShopSetupPage() {
   const router = useRouter()
@@ -11,6 +16,7 @@ export default function ShopSetupPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [step, setStep] = useState<'form' | 'hours' | 'menu'>('form')
+  const [surpriseOnly, setSurpriseOnly] = useState(false)
   const [loadingTemplate, setLoadingTemplate] = useState(false)
   const [savingHours, setSavingHours] = useState(false)
   const [hours, setHours] = useState(
@@ -34,6 +40,7 @@ export default function ShopSetupPage() {
     e.preventDefault()
     setLoading(true)
     setError('')
+    const boxesOnly = readJoinPlan() === 'surprise'
 
     try {
       const res = await fetch('/api/shop/setup', {
@@ -48,6 +55,7 @@ export default function ShopSetupPage() {
           zip,
           country,
           phone,
+          ...(boxesOnly ? { surprise_only: true } : {}),
         }),
       })
 
@@ -67,6 +75,10 @@ export default function ShopSetupPage() {
       }
 
       await refreshUser()
+      if (boxesOnly) {
+        setSurpriseOnly(true)
+        try { localStorage.removeItem(JOIN_PLAN_KEY) } catch {}
+      }
       setStep('hours')
     } catch {
       setError('An unexpected error occurred.')
@@ -87,11 +99,17 @@ export default function ShopSetupPage() {
 
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
+  // Surprise-Box-only shops have no menu to build; send them to set up boxes.
+  const afterHours = () => {
+    if (surpriseOnly) router.push('/shop/surprise-boxes')
+    else setStep('menu')
+  }
+
   const saveHours = async () => {
     setSavingHours(true)
     try {
       await fetch('/api/shop/hours', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(hours) })
-      setStep('menu')
+      afterHours()
     } catch {
       alert('Failed to save hours')
     }
@@ -192,7 +210,7 @@ export default function ShopSetupPage() {
             }}>
               {savingHours ? 'Saving...' : 'Save & Continue'}
             </button>
-            <button onClick={() => setStep('menu')} style={{
+            <button onClick={afterHours} style={{
               padding: '0.85rem 1.5rem', background: 'white', color: '#888',
               border: '1px solid #ddd', borderRadius: '10px',
               fontSize: '0.9rem', fontWeight: 600, cursor: 'pointer',

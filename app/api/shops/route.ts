@@ -31,7 +31,10 @@ export async function GET(request: NextRequest) {
       query = query.eq('is_claimed', true)
     }
 
-    const { data: shops, error } = await query
+    const { data: allShops, error } = await query
+    // Surprise-Box-only shops have no menu to order from; they show up through
+    // their boxes, not in browse. A slug lookup still resolves them.
+    const shops = slug ? allShops : (allShops || []).filter((s) => !s.surprise_only)
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 })

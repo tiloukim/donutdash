@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
 import { SurpriseBoxCard, useBoxDistances } from '@/components/SurpriseBoxes'
-import type { PublicSurpriseDrop } from '@/lib/surprise-boxes'
+import { JOIN_PLAN_KEY, type PublicSurpriseDrop } from '@/lib/surprise-boxes'
 import { SHOP_LANG_KEY, type ShopLang } from '@/lib/shop-i18n'
 
 // Every shop with Surprise Boxes on sale, nearest first once the browser
@@ -197,7 +197,9 @@ function ForShops() {
         ))}
       </div>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-        <Link href="/signup?role=shop_owner" style={{
+        <Link href="/signup?role=shop_owner" onClick={() => {
+          try { localStorage.setItem(JOIN_PLAN_KEY, 'surprise') } catch {}
+        }} style={{
           background: '#FF1493', color: 'white', padding: '0.8rem 1.6rem', borderRadius: 10,
           fontWeight: 700, textDecoration: 'none',
         }}>

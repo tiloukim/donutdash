@@ -39,6 +39,14 @@ const SUPPLY_NAV: { href: string; labelKey: TranslationKey; icon: string }[] = [
   { href: '/shop/supplies', labelKey: 'nav.supplies', icon: '📦' },
 ]
 
+// A shop that joined only to sell Surprise Boxes (dd_shops.surprise_only)
+// sees just what that needs: box orders, payouts, hours, account. Menu,
+// register, marketing etc. come back if the flag is turned off.
+const SURPRISE_ONLY_HREFS = new Set([
+  '/shop', '/shop/orders', '/shop/surprise-boxes', '/shop/earnings', '/shop/hours',
+  '/shop/support', '/shop/disputes', '/shop/documents', '/shop/settings', '/shop/tax-forms',
+])
+
 const COMMUNITY_NAV: { href: string; labelKey: TranslationKey; icon: string }[] = [
   { href: '/shop/community', labelKey: 'nav.community', icon: '👥' },
 ]
@@ -59,6 +67,7 @@ function ShopLayoutInner({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [shopName, setShopName] = useState<string>('')
   const [hasShop, setHasShop] = useState(true)
+  const [surpriseOnly, setSurpriseOnly] = useState(false)
   const [shops, setShops] = useState<{ id: string; name: string }[]>([])
   const [activeShopId, setActiveShopId] = useState('')
 
@@ -75,7 +84,7 @@ function ShopLayoutInner({ children }: { children: React.ReactNode }) {
         return r.json()
       })
       .then(data => {
-        if (data?.name) { setShopName(data.name); setHasShop(true) }
+        if (data?.name) { setShopName(data.name); setHasShop(true); setSurpriseOnly(data.surprise_only === true) }
       })
       .catch(() => {})
   }, [user, role, router])
@@ -117,6 +126,9 @@ function ShopLayoutInner({ children }: { children: React.ReactNode }) {
     )
   }
 
+  const navItems = surpriseOnly ? NAV_ITEMS.filter(i => SURPRISE_ONLY_HREFS.has(i.href)) : NAV_ITEMS
+  const financeNav = surpriseOnly ? FINANCE_NAV.filter(i => SURPRISE_ONLY_HREFS.has(i.href)) : FINANCE_NAV
+
   const sidebar = (
     <>
       <div style={{ padding: '16px 14px 10px' }}>
@@ -128,7 +140,7 @@ function ShopLayoutInner({ children }: { children: React.ReactNode }) {
         </div>
       </div>
       <nav style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1, padding: '0 6px', overflowY: 'auto', overflowX: 'hidden' }}>
-        {NAV_ITEMS.map(item => (
+        {navItems.map(item => (
           <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} style={{
             display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 6,
             textDecoration: 'none', fontSize: 13, fontWeight: 600,
@@ -141,7 +153,7 @@ function ShopLayoutInner({ children }: { children: React.ReactNode }) {
         {/* Finance section */}
         <div style={{ borderTop: '1px solid rgba(255,255,255,0.2)', margin: '6px 0 2px', paddingTop: 6 }}>
           <div style={{ fontSize: 9, fontWeight: 700, color: 'rgba(255,255,255,0.5)', padding: '0 10px 2px', textTransform: 'uppercase', letterSpacing: 1 }}>Finance</div>
-          {FINANCE_NAV.map(item => (
+          {financeNav.map(item => (
             <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} style={{
               display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 6,
               textDecoration: 'none', fontSize: 13, fontWeight: 600,
@@ -153,7 +165,7 @@ function ShopLayoutInner({ children }: { children: React.ReactNode }) {
           ))}
         </div>
         {/* Supplies section */}
-        <div style={{ borderTop: '1px solid rgba(255,255,255,0.2)', margin: '6px 0 2px', paddingTop: 6 }}>
+        {!surpriseOnly && <div style={{ borderTop: '1px solid rgba(255,255,255,0.2)', margin: '6px 0 2px', paddingTop: 6 }}>
           <div style={{ fontSize: 9, fontWeight: 700, color: 'rgba(255,255,255,0.5)', padding: '0 10px 2px', textTransform: 'uppercase', letterSpacing: 1 }}>Ordering</div>
           {SUPPLY_NAV.map(item => (
             <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} style={{
@@ -165,9 +177,9 @@ function ShopLayoutInner({ children }: { children: React.ReactNode }) {
               <span style={{ fontSize: 14 }}>{item.icon}</span> {t(item.labelKey)}
             </Link>
           ))}
-        </div>
+        </div>}
         {/* Community section */}
-        <div style={{ borderTop: '1px solid rgba(255,255,255,0.2)', margin: '6px 0 2px', paddingTop: 6 }}>
+        {!surpriseOnly && <div style={{ borderTop: '1px solid rgba(255,255,255,0.2)', margin: '6px 0 2px', paddingTop: 6 }}>
           <div style={{ fontSize: 9, fontWeight: 700, color: 'rgba(255,255,255,0.5)', padding: '0 10px 2px', textTransform: 'uppercase', letterSpacing: 1 }}>Community</div>
           {COMMUNITY_NAV.map(item => (
             <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} style={{
@@ -179,7 +191,7 @@ function ShopLayoutInner({ children }: { children: React.ReactNode }) {
               <span style={{ fontSize: 14 }}>{item.icon}</span> {t(item.labelKey)}
             </Link>
           ))}
-        </div>
+        </div>}
       </nav>
       <div style={{ padding: '10px 6px', borderTop: '1px solid rgba(255,255,255,0.2)' }}>
         <button

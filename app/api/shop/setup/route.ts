@@ -60,7 +60,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'You already have a shop' }, { status: 400 })
   }
 
-  const { name, description, address, city, state, zip, country, phone } = await req.json()
+  const { name, description, address, city, state, zip, country, phone, surprise_only } = await req.json()
 
   if (!name || !address || !city) {
     return NextResponse.json({ error: 'Missing required fields (name, address, city)' }, { status: 400 })
@@ -100,6 +100,8 @@ export async function POST(req: Request) {
     lng,
     phone: phone || null,
     is_active: true,
+    // Joined from the Surprise Box pitch: trimmed portal, no menu step.
+    ...(surprise_only === true ? { surprise_only: true } : {}),
   }).select().single()
 
   if (error) {
