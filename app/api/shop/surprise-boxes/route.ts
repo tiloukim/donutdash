@@ -42,7 +42,7 @@ export async function GET() {
   const { data: orders } = ids.length
     ? await ctx.svc
         .from('dd_orders')
-        .select('id, short_code, surprise_drop_id, status, customer_name, customer_phone, subtotal, total, refund_amount, created_at, dd_order_items(quantity)')
+        .select('id, short_code, surprise_drop_id, status, customer_name, customer_phone, subtotal, refund_amount, created_at, dd_order_items(quantity)')
         .in('surprise_drop_id', ids)
         .neq('status', 'pending')
         .order('created_at', { ascending: true })
@@ -59,7 +59,12 @@ export async function GET() {
     shop: { id: ctx.shop.id, name: ctx.shop.name, timezone: ctx.shop.timezone ?? null },
     today: shopToday(ctx.shop.timezone),
     drops: drops || [],
-    orders: orders || [],
+    // The shop sees box prices only: the customer's total (with DonutDash's
+    // service fee) isn't selected, and a refund shows at most the box price.
+    orders: (orders || []).map((o) => ({
+      ...o,
+      refund_amount: o.refund_amount == null ? null : Math.min(Number(o.refund_amount), Number(o.subtotal)),
+    })),
   })
 }
 

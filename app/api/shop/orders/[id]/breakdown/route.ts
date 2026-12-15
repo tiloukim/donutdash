@@ -41,7 +41,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     .select(`
       id, short_code, status, order_type, payment_method, payment_id,
       subtotal, tax, delivery_fee, service_fee, tip, total, refund_amount,
-      promo_discount, commission_pct, created_at, shop_id,
+      promo_discount, commission_pct, created_at, shop_id, surprise_drop_id,
       shop:dd_shops!shop_id(id, name, owner_id)
     `)
     .eq('id', id)
@@ -110,6 +110,14 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   if (!isAdmin) {
+    // Surprise Box orders: the shop sees its box price only. The customer's
+    // total carries DonutDash's per-box service fee (and any tax DonutDash
+    // remits), which isn't the shop's to see. Payout math above is unchanged.
+    if (order.surprise_drop_id) {
+      shopPayload.customer.paid = subtotal
+      shopPayload.customer.composition = { ...shopPayload.customer.composition, tax: 0, service_fee: 0 }
+      shopPayload.shop.refund_amount = Math.min(refundAmount, subtotal)
+    }
     return NextResponse.json(shopPayload)
   }
 
