@@ -2,8 +2,10 @@
 
 import { useState, useEffect, useRef } from 'react'
 import SquareConnect from './SquareConnect'
+import { useShopPlan } from '@/lib/shop-plan-context'
 
 export default function ShopSettings() {
+  const { posEnabled } = useShopPlan()
   const [shop, setShop] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -443,10 +445,10 @@ export default function ShopSettings() {
       {/* This shop's own Square account, if it rings on one. Sits after
           payouts because it is the same kind of thing: a connection to
           somewhere money actually moves. */}
-      <SquareConnect />
+      {posEnabled && <SquareConnect />}
 
-      {/* DonutDash Cash — opt in per shop */}
-      {shop && (
+      {/* DonutDash Cash — opt in per shop. Earned and spent at the register. */}
+      {shop && posEnabled && (
         <div style={{ background: '#fff', borderRadius: 12, border: '1px solid #FFE4EF', padding: 24, marginTop: 16 }}>
           <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>DonutDash Cash Rewards</h3>
           <p style={{ fontSize: 12, color: '#888', marginBottom: 16, marginTop: 0 }}>

@@ -8,6 +8,7 @@ import RoleAuthForm from '@/components/RoleAuthForm'
 import PendingReferralApplier from '@/components/PendingReferralApplier'
 import PullToRefresh from '@/components/PullToRefresh'
 import { ShopLangProvider, useShopLang } from '@/lib/shop-lang-context'
+import { ShopPlanContext, FULL_PLAN, type ShopPlan } from '@/lib/shop-plan-context'
 import type { TranslationKey } from '@/lib/shop-i18n'
 import { useRealtime } from '@/lib/use-realtime'
 import { playUrgentAlert, stopUrgentAlert, unlockAudio } from '@/lib/alert-sound'
@@ -42,6 +43,9 @@ const SUPPLY_NAV: { href: string; labelKey: TranslationKey; icon: string }[] = [
 // A shop that joined only to sell Surprise Boxes (dd_shops.surprise_only)
 // sees just what that needs: box orders, payouts, hours, account. Menu,
 // register, marketing etc. come back if the flag is turned off.
+// An online/delivery shop (pos_enabled off) loses only the register pages.
+const POS_ONLY_HREFS = new Set(['/shop/transactions'])
+
 const SURPRISE_ONLY_HREFS = new Set([
   '/shop', '/shop/orders', '/shop/surprise-boxes', '/shop/earnings', '/shop/hours',
   '/shop/support', '/shop/disputes', '/shop/documents', '/shop/settings', '/shop/tax-forms',
@@ -67,7 +71,7 @@ function ShopLayoutInner({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [shopName, setShopName] = useState<string>('')
   const [hasShop, setHasShop] = useState(true)
-  const [surpriseOnly, setSurpriseOnly] = useState(false)
+  const [plan, setPlan] = useState<ShopPlan>(FULL_PLAN)
   const [shops, setShops] = useState<{ id: string; name: string }[]>([])
   const [activeShopId, setActiveShopId] = useState('')
 
@@ -84,7 +88,7 @@ function ShopLayoutInner({ children }: { children: React.ReactNode }) {
         return r.json()
       })
       .then(data => {
-        if (data?.name) { setShopName(data.name); setHasShop(true); setSurpriseOnly(data.surprise_only === true) }
+        if (data?.name) { setShopName(data.name); setHasShop(true); setPlan({ posEnabled: data.pos_enabled !== false, surpriseOnly: data.surprise_only === true }) }
       })
       .catch(() => {})
   }, [user, role, router])
@@ -126,7 +130,10 @@ function ShopLayoutInner({ children }: { children: React.ReactNode }) {
     )
   }
 
-  const navItems = surpriseOnly ? NAV_ITEMS.filter(i => SURPRISE_ONLY_HREFS.has(i.href)) : NAV_ITEMS
+  const { surpriseOnly, posEnabled } = plan
+  const navItems = surpriseOnly
+    ? NAV_ITEMS.filter(i => SURPRISE_ONLY_HREFS.has(i.href))
+    : posEnabled ? NAV_ITEMS : NAV_ITEMS.filter(i => !POS_ONLY_HREFS.has(i.href))
   const financeNav = surpriseOnly ? FINANCE_NAV.filter(i => SURPRISE_ONLY_HREFS.has(i.href)) : FINANCE_NAV
 
   const sidebar = (
@@ -288,7 +295,7 @@ function ShopLayoutInner({ children }: { children: React.ReactNode }) {
             <span style={{ fontSize: 14, color: '#666', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} className="shop-header-name">{user.name}</span>
           </div>
         </header>
-        <div style={{ padding: '16px 12px' }} className="shop-content"><div className="shop-content-inner"><PullToRefresh>{children}</PullToRefresh></div></div>
+        <div style={{ padding: '16px 12px' }} className="shop-content"><div className="shop-content-inner"><PullToRefresh><ShopPlanContext.Provider value={plan}>{children}</ShopPlanContext.Provider></PullToRefresh></div></div>
       </main>
 
       <style>{`

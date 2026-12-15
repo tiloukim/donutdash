@@ -100,6 +100,9 @@ export async function POST(req: Request) {
     lng,
     phone: phone || null,
     is_active: true,
+    // Self-serve sign-ups are online/delivery shops. The register (POS) is
+    // switched on per shop from /admin/shops when they take a POS setup.
+    pos_enabled: false,
     // Joined from the Surprise Box pitch: trimmed portal, no menu step.
     ...(surprise_only === true ? { surprise_only: true } : {}),
   }).select().single()

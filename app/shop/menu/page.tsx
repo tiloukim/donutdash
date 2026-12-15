@@ -7,6 +7,7 @@ import { CSS } from '@dnd-kit/utilities'
 import type { MenuItem, VariantGroup } from '@/lib/types'
 import { compressImage } from '@/lib/compress-image'
 import { useShopLang } from '@/lib/shop-lang-context'
+import { useShopPlan } from '@/lib/shop-plan-context'
 
 interface VariantFormOption { name: string; price: string; online_price?: string }
 interface VariantFormGroup { name: string; options: VariantFormOption[] }
@@ -77,6 +78,7 @@ async function uploadImage(file: File): Promise<string | null> {
 
 export default function ShopMenu() {
   const { t } = useShopLang()
+  const { posEnabled } = useShopPlan()
   const [items, setItems] = useState<MenuItem[]>([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('all')
@@ -748,12 +750,12 @@ export default function ShopMenu() {
           <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>{editing?.id ? t('menu.editItem') : t('menu.newItem')}</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
             <div><label style={{ fontSize: 12, fontWeight: 600, color: '#888' }}>{t('menu.name')}</label><input style={inputStyle} value={editing?.name || ''} onChange={e => setEditing({ ...editing, name: e.target.value })} /></div>
-            <div><label style={{ fontSize: 12, fontWeight: 600, color: '#888' }}>POS price <span style={{ fontWeight: 500 }}>(at the counter)</span></label><input style={inputStyle} type="number" step="0.01" value={editing?.price || ''} onChange={e => setEditing({ ...editing, price: e.target.value })} /></div>
+            <div><label style={{ fontSize: 12, fontWeight: 600, color: '#888' }}>{posEnabled ? <>POS price <span style={{ fontWeight: 500 }}>(at the counter)</span></> : 'Price'}</label><input style={inputStyle} type="number" step="0.01" value={editing?.price || ''} onChange={e => setEditing({ ...editing, price: e.target.value })} /></div>
             {/* Online price is the shop's to set independently: DonutDash
                 takes a commission on app orders that a counter sale doesn't,
                 and this is where an owner covers it. Blank = same as counter,
                 so nothing changes for a shop that ignores this field. */}
-            <div><label style={{ fontSize: 12, fontWeight: 600, color: '#888' }}>Online price</label><input style={inputStyle} type="number" step="0.01" placeholder="same as counter" value={editing?.online_price ?? ''} onChange={e => setEditing({ ...editing, online_price: e.target.value })} /></div>
+            {posEnabled && <div><label style={{ fontSize: 12, fontWeight: 600, color: '#888' }}>Online price</label><input style={inputStyle} type="number" step="0.01" placeholder="same as counter" value={editing?.online_price ?? ''} onChange={e => setEditing({ ...editing, online_price: e.target.value })} /></div>}
             {/* An option's own price is more specific than the item's, so it
                 wins. Without this, setting the item's online price to $1.30
                 on an item whose "1 Glazed" option says $1.50 looks like the
@@ -779,8 +781,8 @@ export default function ShopMenu() {
               {/* Where the item is sold. Untick "Online ordering" to keep it on
                   the register but off donutdash.app; untick "Register" for an
                   online-only item. */}
-              <label style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={editing?.available_for_pos !== false} onChange={e => setEditing({ ...editing, available_for_pos: e.target.checked })} /> Register (POS)</label>
-              <label style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={editing?.available_for_online !== false} onChange={e => setEditing({ ...editing, available_for_online: e.target.checked })} /> Online ordering</label>
+              {posEnabled && <label style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={editing?.available_for_pos !== false} onChange={e => setEditing({ ...editing, available_for_pos: e.target.checked })} /> Register (POS)</label>}
+              {posEnabled && <label style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={editing?.available_for_online !== false} onChange={e => setEditing({ ...editing, available_for_online: e.target.checked })} /> Online ordering</label>}
             </div>
           </div>
 
