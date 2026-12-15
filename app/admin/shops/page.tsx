@@ -13,6 +13,7 @@ interface Shop {
   is_claimed?: boolean
   payout_ready?: boolean
   pos_enabled?: boolean
+  surprise_only?: boolean
   rewards_enabled?: boolean
   rating: number
   review_count: number
@@ -41,6 +42,21 @@ interface Shop {
 }
 
 const EDITABLE_FIELDS = ['commission_pct', 'service_fee_pct', 'tax_rate', 'cash_discount_pct', 'pos_card_fee', 'pos_card_fee_pct', 'pricing_mode', 'card_surcharge_pct', 'card_surcharge_mode', 'delivery_fee', 'min_order', 'is_sponsored', 'sponsor_rank', 'sponsor_headline', 'sponsor_banner_url', 'sponsor_expires_at'] as const
+
+type ShopAccess = 'pos' | 'online' | 'surprise'
+
+function accessOf(shop?: Pick<Shop, 'pos_enabled' | 'surprise_only'>): ShopAccess {
+  if (shop?.surprise_only) return 'surprise'
+  return shop?.pos_enabled === false ? 'online' : 'pos'
+}
+
+const ACCESS_LABEL: Record<ShopAccess, string> = {
+  pos: 'Full POS',
+  online: 'Online only',
+  surprise: 'Surprise Boxes only',
+}
+const ACCESS_BG: Record<ShopAccess, string> = { pos: '#EEF2FF', online: '#F0FDF4', surprise: '#FFF0F7' }
+const ACCESS_FG: Record<ShopAccess, string> = { pos: '#4338CA', online: '#15803D', surprise: '#DB2777' }
 
 export default function AdminShops() {
   const [shops, setShops] = useState<Shop[]>([])
@@ -224,38 +240,43 @@ export default function AdminShops() {
     setTogglingRewards(null)
   }
 
-  // POS entitlement — separate from is_active so a shop can be on delivery
-  // but off POS (or vice-versa). Enforced server-side in authorizeForShop;
-  // an undefined value (pre-migration) is treated as enabled.
-  const togglePos = async (id: string, currentEnabled: boolean) => {
-    // Disabling is disruptive — it blocks the shop's register from taking
-    // any sales or card payments. Confirm first; enabling needs no prompt.
-    if (currentEnabled) {
-      const shopName = shops.find(s => s.id === id)?.name || 'this shop'
+  // Portal/POS access, one of three plans:
+  //   pos      — pos_enabled on: register + full shop portal
+  //   online   — pos_enabled off: delivery/online shop, portal without POS pages
+  //   surprise — surprise_only on (and POS off): Surprise Boxes only
+  // pos_enabled is enforced server-side in authorizeForShop (an undefined
+  // value, pre-migration, is treated as enabled); the portal trims its menu
+  // from both flags (lib/shop-plan-context).
+  const setAccess = async (id: string, next: ShopAccess) => {
+    const shop = shops.find(s => s.id === id)
+    const current = accessOf(shop)
+    if (!shop || next === current) return
+    // Leaving POS is disruptive — it blocks the shop's register from taking
+    // any sales or card payments. Confirm first.
+    if (current === 'pos') {
       const ok = window.confirm(
-        `Disable the in-store POS for ${shopName}?\n\n` +
-        `The register will immediately stop taking sales and card payments until POS is re-enabled. Delivery/marketplace is unaffected.`
+        `Switch ${shop.name} to ${ACCESS_LABEL[next]}?\n\n` +
+        `The register will immediately stop taking sales and card payments, and the POS pages leave the shop's portal. Online orders are unaffected.`
       )
       if (!ok) return
     }
+    const fields = { pos_enabled: next === 'pos', surprise_only: next === 'surprise' }
     setTogglingPos(id)
     try {
       const res = await fetch('/api/admin/shops', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, pos_enabled: !currentEnabled }),
+        body: JSON.stringify({ id, ...fields }),
       })
       if (res.ok) {
-        setShops(prev => prev.map(s => s.id === id ? { ...s, pos_enabled: !currentEnabled } : s))
-        setOriginalShops(prev => prev.map(s => s.id === id ? { ...s, pos_enabled: !currentEnabled } : s))
+        setShops(prev => prev.map(s => s.id === id ? { ...s, ...fields } : s))
+        setOriginalShops(prev => prev.map(s => s.id === id ? { ...s, ...fields } : s))
       } else {
-        // Surface the failure instead of silently doing nothing (e.g. the
-        // pos_enabled column not yet migrated returns a 500 here).
         const data = await res.json().catch(() => ({} as { error?: string }))
-        alert(`Couldn't ${currentEnabled ? 'disable' : 'enable'} POS: ${data.error || res.statusText}`)
+        alert(`Couldn't change access: ${data.error || res.statusText}`)
       }
     } catch {
-      alert('Network error — could not update POS status.')
+      alert('Network error — could not update access.')
     }
     setTogglingPos(null)
   }
@@ -458,7 +479,7 @@ export default function AdminShops() {
               {filteredShops.map(shop => {
                 const isDirty = dirtyShops.some(d => d.id === shop.id)
                 const isExpanded = expandedId === shop.id
-                const posOn = shop.pos_enabled !== false
+                const access = accessOf(shop)
                 // Off unless explicitly on — see toggleRewards.
                 const rewardsOn = shop.rewards_enabled === true
                 const numStyle: React.CSSProperties = { width: 64, padding: '5px 8px', border: '1px solid #E5E7EB', borderRadius: 6, fontSize: 13, textAlign: 'center' }
@@ -548,21 +569,23 @@ export default function AdminShops() {
                     >
                       {shop.is_active ? 'Deactivate' : 'Activate'}
                     </button>
-                    <button
-                      onClick={() => togglePos(shop.id, posOn)}
+                    <select
+                      value={access}
+                      onChange={e => setAccess(shop.id, e.target.value as ShopAccess)}
                       disabled={togglingPos === shop.id}
-                      title={posOn ? 'Disable the in-store POS for this shop' : 'Enable the in-store POS for this shop'}
+                      title="What this shop can use: the register + full portal, online orders only, or Surprise Boxes only"
                       style={{
                         marginLeft: 8,
-                        padding: '5px 10px', borderRadius: 6, border: '1px solid #E5E7EB',
-                        background: posOn ? '#FEF2F2' : '#F0FDF4',
-                        color: posOn ? '#DC2626' : '#16A34A',
-                        cursor: 'pointer', fontSize: 13, fontWeight: 500,
+                        padding: '5px 8px', borderRadius: 6, border: '1px solid #E5E7EB',
+                        background: ACCESS_BG[access], color: ACCESS_FG[access],
+                        cursor: 'pointer', fontSize: 13, fontWeight: 600,
                         opacity: togglingPos === shop.id ? 0.5 : 1,
                       }}
                     >
-                      {posOn ? 'Disable POS' : 'Enable POS'}
-                    </button>
+                      {(['pos', 'online', 'surprise'] as const).map(a => (
+                        <option key={a} value={a}>{ACCESS_LABEL[a]}</option>
+                      ))}
+                    </select>
                     <button
                       onClick={() => toggleRewards(shop.id, rewardsOn)}
                       disabled={togglingRewards === shop.id}

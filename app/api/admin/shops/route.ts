@@ -176,6 +176,7 @@ export async function PATCH(request: NextRequest) {
     }
     if ('is_active' in fields) allowed.is_active = fields.is_active
     if ('pos_enabled' in fields) allowed.pos_enabled = fields.pos_enabled
+    if ('surprise_only' in fields) allowed.surprise_only = fields.surprise_only === true
     // Coerced to a real boolean, not passed through. Everything downstream —
     // dd_cash_earn, dd_cash_redeem, the POS lookup — gates on this being
     // true, and a stray null or "false" string would read as consent to fund
