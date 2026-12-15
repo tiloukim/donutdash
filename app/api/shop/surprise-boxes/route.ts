@@ -3,6 +3,7 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { resolveOwnerShop as getActiveShop } from '@/lib/shop-auth'
 import { DROP_COLUMNS, shopLocalToISO, shopToday, shopTomorrow } from '@/lib/surprise-boxes'
 import { applySurpriseAction, type SurpriseSettings } from '@/lib/surprise-boxes-server'
+import { getPayConfig } from '@/lib/pay-config'
 
 // Shop portal: post and manage Surprise Box drops for the active shop.
 //   GET    → recent drops + the box orders on each
@@ -54,7 +55,9 @@ export async function GET() {
     .eq('shop_id', ctx.shop.id)
     .maybeSingle()
 
+  const { surpriseBoxFee } = await getPayConfig()
   return NextResponse.json({
+    fee: surpriseBoxFee,
     settings: settings ?? null,
     shop: { id: ctx.shop.id, name: ctx.shop.name, timezone: ctx.shop.timezone ?? null },
     today: shopToday(ctx.shop.timezone),

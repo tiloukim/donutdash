@@ -5,6 +5,11 @@ import { DEFAULT_SHOP_TIMEZONE } from '@/lib/time-format'
 
 /** DonutDash's whole cut per box, paid by the customer as the service fee. */
 export const SURPRISE_BOX_FEE = 1
+
+/** "$1" / "$1.50" — the per-box fee as it reads in copy. */
+export function formatBoxFee(fee: number): string {
+  return Number.isInteger(fee) ? `$${fee}` : `$${fee.toFixed(2)}`
+}
 /** Most boxes one customer can buy from a single drop. */
 export const SURPRISE_BOX_MAX_PER_ORDER = 2
 

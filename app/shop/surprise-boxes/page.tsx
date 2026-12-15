@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { formatPickupWindow, type SurpriseDrop } from '@/lib/surprise-boxes'
+import { SURPRISE_BOX_FEE, formatBoxFee, formatPickupWindow, type SurpriseDrop } from '@/lib/surprise-boxes'
 import type { SurpriseSettings } from '@/lib/surprise-boxes-server'
 
 interface BoxOrder {
@@ -58,6 +58,7 @@ export default function ShopSurpriseBoxes() {
   const [repeat, setRepeat] = useState(true)
   const [settings, setSettings] = useState<SurpriseSettings | null>(null)
   const [newQty, setNewQty] = useState('')
+  const [fee, setFee] = useState(SURPRISE_BOX_FEE)
 
   const load = useCallback(async () => {
     const r = await fetch('/api/shop/surprise-boxes')
@@ -67,6 +68,7 @@ export default function ShopSurpriseBoxes() {
     setOrders(d.orders || [])
     setTimezone(d.shop?.timezone ?? null)
     setSettings(d.settings ?? null)
+    if (typeof d.fee === 'number') setFee(d.fee)
   }, [])
 
   // Start the form from the saved daily drop, once it has loaded.
@@ -128,7 +130,7 @@ export default function ShopSurpriseBoxes() {
     <div style={{ maxWidth: 680 }}>
       <p style={{ color: '#666', fontSize: 14, marginTop: 0 }}>
         Sell today&rsquo;s leftovers as discounted Surprise Boxes on donutdash.app. Customers pay online and pick up
-        in the window you set. You keep the full box price; customers pay a $1 DonutDash fee on top.
+        in the window you set. You keep the full box price; customers pay a {formatBoxFee(fee)} DonutDash fee on top.
       </p>
 
       {error && (

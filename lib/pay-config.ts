@@ -22,6 +22,7 @@ import {
   SERVICE_FEE_RATE,
   SHOP_COMMISSION_RATE,
 } from './constants'
+import { SURPRISE_BOX_FEE } from './surprise-boxes'
 
 export interface PayConfig {
   driverBasePay: number       // $ per delivery
@@ -33,6 +34,7 @@ export interface PayConfig {
   deliveryPerExtraMile: number // $ charged per mile beyond the free radius
   shopCommissionRate: number  // fraction, e.g. 0.20
   minOrderAmount: number      // $
+  surpriseBoxFee: number      // $ per Surprise Box, paid by the customer
 }
 
 export const FALLBACK_PAY_CONFIG: PayConfig = {
@@ -45,6 +47,7 @@ export const FALLBACK_PAY_CONFIG: PayConfig = {
   deliveryPerExtraMile: PER_EXTRA_MILE_FEE,
   shopCommissionRate:   SHOP_COMMISSION_RATE,
   minOrderAmount:       MIN_ORDER_AMOUNT,
+  surpriseBoxFee:       SURPRISE_BOX_FEE,
 }
 
 // Convert the (key, value) string rows from dd_platform_settings into
@@ -71,6 +74,7 @@ function rowsToConfig(rows: { key: string; value: string }[]): PayConfig {
     deliveryPerExtraMile: num('delivery_per_extra_mile', PER_EXTRA_MILE_FEE),
     shopCommissionRate:   num('shop_commission_rate',  SHOP_COMMISSION_RATE * 100) / 100,
     minOrderAmount:       num('min_order_amount',      MIN_ORDER_AMOUNT),
+    surpriseBoxFee:       num('surprise_box_fee',      SURPRISE_BOX_FEE),
   }
 }
 

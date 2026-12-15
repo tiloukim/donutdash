@@ -4,9 +4,10 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { notifyAdmins, sendEmail, sendSMS, sendOrderEmail, buildOrderEmailHtml } from '@/lib/sms'
 import {
-  DROP_COLUMNS, SURPRISE_BOX_FEE, SURPRISE_BOX_MAX_PER_ORDER, formatPickupWindow, isOnSale,
+  DROP_COLUMNS, SURPRISE_BOX_MAX_PER_ORDER, formatPickupWindow, isOnSale,
 } from '@/lib/surprise-boxes'
 import crypto from 'crypto'
+import { getPayConfig } from '@/lib/pay-config'
 
 function getSquareClient() {
   return new SquareClient({
@@ -89,7 +90,8 @@ export async function POST(request: NextRequest) {
 
     const price = Number(drop.price)
     const subtotal = money(price * quantity)
-    const serviceFee = money(SURPRISE_BOX_FEE * quantity)
+    const { surpriseBoxFee } = await getPayConfig()
+    const serviceFee = money(surpriseBoxFee * quantity)
     const taxRate = shop.tax_rate ? Number(shop.tax_rate) / 100 : 0
     const tax = money((subtotal + serviceFee) * taxRate)
     const total = money(subtotal + serviceFee + tax)

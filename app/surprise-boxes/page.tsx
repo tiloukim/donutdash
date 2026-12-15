@@ -4,17 +4,18 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
 import { SurpriseBoxCard, useBoxDistances } from '@/components/SurpriseBoxes'
-import { JOIN_PLAN_KEY, type PublicSurpriseDrop } from '@/lib/surprise-boxes'
+import { JOIN_PLAN_KEY, SURPRISE_BOX_FEE, formatBoxFee, type PublicSurpriseDrop } from '@/lib/surprise-boxes'
 import { SHOP_LANG_KEY, type ShopLang } from '@/lib/shop-i18n'
 
 // Every shop with Surprise Boxes on sale, nearest first once the browser
 // shares a location; soonest pickup first until then.
 export default function SurpriseBoxesPage() {
   const [drops, setDrops] = useState<PublicSurpriseDrop[] | null>(null)
+  const [fee, setFee] = useState(SURPRISE_BOX_FEE)
   useEffect(() => {
     fetch('/api/surprise-boxes')
       .then((r) => (r.ok ? r.json() : { drops: [] }))
-      .then((d) => setDrops(d.drops || []))
+      .then((d) => { setDrops(d.drops || []); if (typeof d.fee === 'number') setFee(d.fee) })
       .catch(() => setDrops([]))
   }, [])
   const { located: here, locating, locate, distanceFor } = useBoxDistances(drops, { ask: true })
@@ -92,7 +93,7 @@ export default function SurpriseBoxesPage() {
             </div>
           )}
 
-          <ForShops />
+          <ForShops fee={fee} />
         </div>
       </main>
     </div>
@@ -103,15 +104,15 @@ export default function SurpriseBoxesPage() {
 // we're talking to read Khmer first. The choice is saved under the same key
 // as the shop portal's toggle, so an owner who reads this in Khmer lands in a
 // Khmer portal after signing up. Terms mirror the box rules: shop sets the
-// price and keeps all of it (commission 0, the customer pays the $1 service
-// fee), pickup only, no-shows still paid.
+// price and keeps all of it (commission 0, the customer pays the per-box
+// service fee set in Admin → Settings), pickup only, no-shows still paid.
 const FOR_SHOPS = {
   en: {
     eyebrow: 'FOR DONUT SHOPS',
     title: 'Own a donut shop? Sell today\u2019s leftovers instead of tossing them.',
     intro: 'Offer Surprise Boxes on DonutDash and turn end-of-day donuts into sales and new customers.',
     points: [
-      ['💵', 'Keep 100% of the box price', 'You set the price. No commission — customers pay a $1 service fee on top.'],
+      ['💵', 'Keep 100% of the box price', 'You set the price. No commission — customers pay a {fee} service fee on top.'],
       ['⏱️', 'Posts itself every day', 'Pick how many boxes and your pickup window once. Boxes go on sale automatically.'],
       ['🛍️', 'Pickup only', 'No drivers or delivery. Customers slide to collect at your counter.'],
       ['✅', 'Paid even on no-shows', 'If a customer misses their pickup, you still get paid for the box.'],
@@ -124,7 +125,7 @@ const FOR_SHOPS = {
     title: 'មានហាងដូណាត់មែនទេ? លក់ដូណាត់ដែលនៅសល់ថ្ងៃនេះ ជំនួសឲ្យការបោះចោល។',
     intro: 'ដាក់លក់ប្រអប់អច្ឆរិយៈនៅលើ DonutDash ហើយប្រែក្លាយដូណាត់ដែលនៅសល់ពេលចុងថ្ងៃ ទៅជាការលក់ និងអតិថិជនថ្មី។',
     points: [
-      ['💵', 'ទទួលបាន 100% នៃតម្លៃប្រអប់', 'អ្នកកំណត់តម្លៃដោយខ្លួនឯង។ គ្មានកម្រៃជើងសាទេ — អតិថិជនបង់ថ្លៃសេវា $1 បន្ថែម។'],
+      ['💵', 'ទទួលបាន 100% នៃតម្លៃប្រអប់', 'អ្នកកំណត់តម្លៃដោយខ្លួនឯង។ គ្មានកម្រៃជើងសាទេ — អតិថិជនបង់ថ្លៃសេវា {fee} បន្ថែម។'],
       ['⏱️', 'ដាក់លក់ដោយស្វ័យប្រវត្តិរៀងរាល់ថ្ងៃ', 'កំណត់ចំនួនប្រអប់ និងម៉ោងមកយកតែម្តងគត់។ ប្រអប់នឹងដាក់លក់ដោយស្វ័យប្រវត្តិ។'],
       ['🛍️', 'មកយកផ្ទាល់តែប៉ុណ្ណោះ', 'គ្មានអ្នកដឹក ឬការដឹកជញ្ជូនទេ។ អតិថិជនអូសដើម្បីទទួលយកនៅបញ្ជររបស់អ្នក។'],
       ['✅', 'នៅតែទទួលបានប្រាក់ ទោះអតិថិជនមិនមកយក', 'បើអតិថិជនមិនមកយកប្រអប់ទេ អ្នកនៅតែទទួលបានប្រាក់សម្រាប់ប្រអប់នោះ។'],
@@ -145,7 +146,7 @@ function readSavedLang(): ShopLang {
 }
 const noSubscribe = () => () => {}
 
-function ForShops() {
+function ForShops({ fee }: { fee: number }) {
   const saved = useSyncExternalStore(noSubscribe, readSavedLang, () => 'en' as ShopLang)
   const [picked, setPicked] = useState<ShopLang | null>(null)
   const lang = picked ?? saved
@@ -192,7 +193,7 @@ function ForShops() {
           <div key={icon} style={{ background: 'rgba(255,255,255,0.07)', borderRadius: 12, padding: '0.9rem 1rem' }}>
             <div style={{ fontSize: 22 }}>{icon}</div>
             <div style={{ fontWeight: 800, margin: '4px 0 2px' }}>{title}</div>
-            <div style={{ fontSize: 14, opacity: 0.8, lineHeight: km ? 1.7 : 1.45 }}>{body}</div>
+            <div style={{ fontSize: 14, opacity: 0.8, lineHeight: km ? 1.7 : 1.45 }}>{body.replace('{fee}', formatBoxFee(fee))}</div>
           </div>
         ))}
       </div>

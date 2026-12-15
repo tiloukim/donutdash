@@ -18,6 +18,8 @@ export default function SurpriseBoxCheckoutPage() {
   const { user, supabase, refreshUser } = useAuth()
   const [drop, setDrop] = useState<PublicSurpriseDrop | null>(null)
   const [loading, setLoading] = useState(true)
+  // Per-box service fee from Admin → Settings; checkout charges the same value.
+  const [fee, setFee] = useState(SURPRISE_BOX_FEE)
   const [quantity, setQuantity] = useState(1)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -35,14 +37,14 @@ export default function SurpriseBoxCheckoutPage() {
   useEffect(() => {
     fetch(`/api/surprise-boxes?id=${encodeURIComponent(id)}`)
       .then((r) => (r.ok ? r.json() : { drops: [] }))
-      .then((d) => setDrop(d.drops?.[0] ?? null))
+      .then((d) => { setDrop(d.drops?.[0] ?? null); if (typeof d.fee === 'number') setFee(d.fee) })
       .catch(() => setDrop(null))
       .finally(() => setLoading(false))
   }, [id])
 
   const maxQty = drop ? Math.min(SURPRISE_BOX_MAX_PER_ORDER, drop.left) : 1
   const subtotal = drop ? money(drop.price * quantity) : 0
-  const serviceFee = money(SURPRISE_BOX_FEE * quantity)
+  const serviceFee = money(fee * quantity)
   const taxRate = drop?.shop.tax_rate ? Number(drop.shop.tax_rate) / 100 : 0
   const tax = money((subtotal + serviceFee) * taxRate)
   const total = money(subtotal + serviceFee + tax)

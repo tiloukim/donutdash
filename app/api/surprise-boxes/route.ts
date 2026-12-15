@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { DROP_COLUMNS, isOnSale, type PublicSurpriseDrop } from '@/lib/surprise-boxes'
+import { getPayConfig } from '@/lib/pay-config'
 
 // GET /api/surprise-boxes[?shop_id=<uuid>|?id=<uuid>]
 // Public: Surprise Box drops still on sale right now, soonest pickup first.
@@ -29,8 +30,9 @@ export async function GET(req: NextRequest) {
       return { ...d, price: Number(d.price), worth: d.worth == null ? null : Number(d.worth), left: d.quantity - d.sold, shop }
     })
 
+  const { surpriseBoxFee } = await getPayConfig()
   return NextResponse.json(
-    { drops },
+    { drops, fee: surpriseBoxFee },
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }
