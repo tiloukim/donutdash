@@ -109,7 +109,7 @@ export default function SurpriseBoxesPage() {
               {[
                 ['💵', 'Keep 100% of the box price', 'You set the price. No commission — customers pay a $1 service fee on top.'],
                 ['⏱️', 'Posts itself every day', 'Pick how many boxes and your pickup window once. Boxes go on sale automatically.'],
-                ['🛍️', 'Pickup only', 'No drivers, no packaging rules. Customers slide to collect at your counter.'],
+                ['🛍️', 'Pickup only', 'No drivers or delivery. Customers slide to collect at your counter.'],
                 ['✅', 'Paid even on no-shows', 'If a customer misses their pickup, you still get paid for the box.'],
               ].map(([icon, title, body]) => (
                 <div key={title} style={{ background: 'rgba(255,255,255,0.07)', borderRadius: 12, padding: '0.9rem 1rem' }}>
