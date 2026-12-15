@@ -90,6 +90,49 @@ export default function SurpriseBoxesPage() {
               ))}
             </div>
           )}
+
+          {/* Pitch for shop owners. Terms mirror the box rules: shop sets the
+              price and keeps all of it (commission 0, the customer pays the
+              $1 service fee), pickup only, no-shows still paid. */}
+          <section id="for-shops" style={{
+            marginTop: '2.5rem', background: '#1A1A2E', color: 'white', borderRadius: 18,
+            padding: '1.75rem 1.25rem',
+          }}>
+            <div style={{ fontSize: 13, fontWeight: 800, letterSpacing: 0.5, color: '#FFB3D9' }}>🍩 FOR DONUT SHOPS</div>
+            <h2 style={{ fontSize: 'clamp(1.3rem, 3.5vw, 1.8rem)', fontWeight: 900, margin: '6px 0 0.5rem' }}>
+              Own a donut shop? Sell today&rsquo;s leftovers instead of tossing them.
+            </h2>
+            <p style={{ margin: '0 0 1.25rem', fontSize: 15, opacity: 0.85, maxWidth: 720 }}>
+              Offer Surprise Boxes on DonutDash and turn end-of-day donuts into sales and new customers.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: '1.5rem' }}>
+              {[
+                ['💵', 'Keep 100% of the box price', 'You set the price. No commission — customers pay a $1 service fee on top.'],
+                ['⏱️', 'Posts itself every day', 'Pick how many boxes and your pickup window once. Boxes go on sale automatically.'],
+                ['🛍️', 'Pickup only', 'No drivers, no packaging rules. Customers slide to collect at your counter.'],
+                ['✅', 'Paid even on no-shows', 'If a customer misses their pickup, you still get paid for the box.'],
+              ].map(([icon, title, body]) => (
+                <div key={title} style={{ background: 'rgba(255,255,255,0.07)', borderRadius: 12, padding: '0.9rem 1rem' }}>
+                  <div style={{ fontSize: 22 }}>{icon}</div>
+                  <div style={{ fontWeight: 800, margin: '4px 0 2px' }}>{title}</div>
+                  <div style={{ fontSize: 14, opacity: 0.8, lineHeight: 1.45 }}>{body}</div>
+                </div>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <Link href="/signup?role=shop_owner" style={{
+                background: '#FF1493', color: 'white', padding: '0.8rem 1.6rem', borderRadius: 10,
+                fontWeight: 700, textDecoration: 'none',
+              }}>
+                Join DonutDash
+              </Link>
+              <Link href="/shop/surprise-boxes" style={{
+                color: 'white', padding: '0.8rem 0.5rem', fontWeight: 700, textDecoration: 'underline',
+              }}>
+                Already on DonutDash? Turn on Surprise Boxes
+              </Link>
+            </div>
+          </section>
         </div>
       </main>
     </div>
