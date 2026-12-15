@@ -233,9 +233,16 @@ export default function SurpriseBoxesRow({ shopId, title, reserveHeight }: { sho
 
   return (
     <section style={{ maxWidth: 1200, margin: '0 auto', width: '100%', padding: '1.25rem 1.5rem 0.5rem' }}>
-      <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#1A1A2E', margin: '0 0 4px' }}>
-        {title ?? '🎁 Surprise Boxes near you'}
-      </h2>
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+        <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#1A1A2E', margin: '0 0 4px' }}>
+          {title ?? '🎁 Surprise Boxes near you'}
+        </h2>
+        {!shopId && (
+          <Link href="/surprise-boxes" style={{ color: '#FF1493', fontWeight: 700, fontSize: 14, whiteSpace: 'nowrap', textDecoration: 'none' }}>
+            See all →
+          </Link>
+        )}
+      </div>
       <p style={{ fontSize: 13, color: '#777', margin: '0 0 12px' }}>
         Leftover donuts at a big discount. Pickup only — contents are a surprise.
       </p>

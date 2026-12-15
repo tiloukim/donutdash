@@ -163,6 +163,7 @@ export default function Footer() {
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               <Link href="/shops" className="dd-footer-link">Find Donuts</Link>
               <Link href="/shops" className="dd-footer-link">Browse Shops</Link>
+              <Link href="/surprise-boxes" className="dd-footer-link">Surprise Boxes</Link>
               <Link href="/orders" className="dd-footer-link">My Orders</Link>
               <Link href="/gift-cards" className="dd-footer-link">Gift Cards</Link>
               <Link href="/support" className="dd-footer-link">Help</Link>
@@ -173,6 +174,7 @@ export default function Footer() {
             <h4 className="dd-footer-heading">Donut Shops</h4>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               <Link href="/signup?role=shop_owner" className="dd-footer-link">Join DonutDash</Link>
+              <Link href="/surprise-boxes#for-shops" className="dd-footer-link">Sell Surprise Boxes</Link>
               <Link href="/partner-setup" className="dd-footer-link">DonutDash POS</Link>
               <Link href="/login" className="dd-footer-link">Merchant Login</Link>
               <Link href="/support/shops" className="dd-footer-link">Merchant Support</Link>
