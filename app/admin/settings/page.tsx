@@ -39,6 +39,10 @@ const WELCOME_DEFAULTS: Record<string, string> = {
 // Customer referral program ($5 credit). Read by lib/referral.ts; defaults off.
 const REFERRAL_DEFAULTS: Record<string, string> = {
   referral_program_enabled: 'false',
+  // Sales tax on Surprise Box orders (box + service fee) at the shop's rate.
+  // Read by lib/pay-config at box checkout. On by default — matches how
+  // regular orders are taxed until a CPA says to-go boxes are exempt.
+  surprise_box_tax_enabled: 'true',
 }
 
 export default function AdminSettings() {
@@ -101,6 +105,7 @@ export default function AdminSettings() {
   const promoEnabled = values.welcome_promo_enabled === 'true'
   const promoType = values.welcome_promo_type === 'amount' ? 'amount' : 'percent'
   const referralEnabled = values.referral_program_enabled === 'true'
+  const boxTaxEnabled = values.surprise_box_tax_enabled !== 'false'
 
   return (
     <div style={{ maxWidth: 600, display: 'flex', flexDirection: 'column', gap: 24 }}>
@@ -278,6 +283,32 @@ export default function AdminSettings() {
           Gives the referrer and the new customer $5 each after the new customer&apos;s first delivered order.
           When off, no new credits accrue and the referral section is hidden from customer profiles.
           Existing credit balances are left untouched.
+        </p>
+      </div>
+
+      {/* Surprise Box sales tax */}
+      <div style={{
+        background: '#fff', borderRadius: 12, border: '1px solid #E5E7EB', padding: 32,
+        boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+      }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1A1A2E' }}>Charge Tax on Surprise Boxes</h2>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={boxTaxEnabled}
+              onChange={e => set('surprise_box_tax_enabled', e.target.checked ? 'true' : 'false')}
+              style={{ width: 18, height: 18, cursor: 'pointer' }}
+            />
+            <span style={{ fontSize: 14, fontWeight: 600, color: boxTaxEnabled ? '#065F46' : '#6B7280' }}>
+              {boxTaxEnabled ? 'Enabled' : 'Disabled'}
+            </span>
+          </label>
+        </div>
+        <p style={{ fontSize: 13, color: '#6B7280', marginTop: 0, marginBottom: 0 }}>
+          When on, Surprise Box orders are taxed at each shop&apos;s sales-tax rate (on the box price and service fee),
+          the same as the shop&apos;s regular orders. Turn off if to-go bakery boxes are tax-exempt.
+          Applies to new box orders only; shops&apos; regular menu taxes are not affected.
         </p>
       </div>
 

@@ -38,6 +38,7 @@ export interface PayConfig {
   surpriseBoxFee: number      // $ DonutDash keeps per Surprise Box (card fee is added on top)
   processorPct: number        // card processor percent, e.g. 2.6
   processorFlat: number       // card processor flat $ per charge
+  surpriseBoxTaxable: boolean // charge the shop's sales tax on Surprise Box orders
 }
 
 export const FALLBACK_PAY_CONFIG: PayConfig = {
@@ -53,6 +54,7 @@ export const FALLBACK_PAY_CONFIG: PayConfig = {
   surpriseBoxFee:       SURPRISE_BOX_FEE,
   processorPct:         DEFAULT_PROCESSOR_PCT,
   processorFlat:        DEFAULT_PROCESSOR_FLAT,
+  surpriseBoxTaxable:   true,
 }
 
 // Convert the (key, value) string rows from dd_platform_settings into
@@ -82,6 +84,8 @@ function rowsToConfig(rows: { key: string; value: string }[]): PayConfig {
     surpriseBoxFee:       num('surprise_box_fee',      SURPRISE_BOX_FEE),
     processorPct:         num('payment_processor_pct', DEFAULT_PROCESSOR_PCT),
     processorFlat:        num('payment_processor_flat', DEFAULT_PROCESSOR_FLAT),
+    // Anything but an explicit 'false' keeps tax on.
+    surpriseBoxTaxable:   map.get('surprise_box_tax_enabled') !== 'false',
   }
 }
 

@@ -19,7 +19,7 @@ export default function SurpriseBoxCheckoutPage() {
   const [drop, setDrop] = useState<PublicSurpriseDrop | null>(null)
   const [loading, setLoading] = useState(true)
   // Fee settings from the server, so the breakdown matches what checkout charges.
-  const [feeCfg, setFeeCfg] = useState<{ fee: number; processor: { pct: number; flat: number } } | null>(null)
+  const [feeCfg, setFeeCfg] = useState<{ fee: number; processor: { pct: number; flat: number }; taxable: boolean } | null>(null)
   const [quantity, setQuantity] = useState(1)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -37,14 +37,14 @@ export default function SurpriseBoxCheckoutPage() {
   useEffect(() => {
     fetch(`/api/surprise-boxes?id=${encodeURIComponent(id)}`)
       .then((r) => (r.ok ? r.json() : { drops: [] }))
-      .then((d) => { setDrop(d.drops?.[0] ?? null); if (typeof d.fee === 'number' && d.processor) setFeeCfg({ fee: d.fee, processor: d.processor }) })
+      .then((d) => { setDrop(d.drops?.[0] ?? null); if (typeof d.fee === 'number' && d.processor) setFeeCfg({ fee: d.fee, processor: d.processor, taxable: d.taxable !== false }) })
       .catch(() => setDrop(null))
       .finally(() => setLoading(false))
   }, [id])
 
   const maxQty = drop ? Math.min(SURPRISE_BOX_MAX_PER_ORDER, drop.left) : 1
   const subtotal = drop ? money(drop.price * quantity) : 0
-  const taxRate = drop?.shop.tax_rate ? Number(drop.shop.tax_rate) / 100 : 0
+  const taxRate = feeCfg?.taxable !== false && drop?.shop.tax_rate ? Number(drop.shop.tax_rate) / 100 : 0
   const serviceFee = surpriseBoxServiceFee({
     keepPerBox: feeCfg?.fee ?? SURPRISE_BOX_FEE, quantity, subtotal, taxRate,
     processor: feeCfg?.processor ?? { pct: 2.6, flat: 0.15 },
@@ -226,7 +226,7 @@ export default function SurpriseBoxCheckoutPage() {
                     )}
                     <div style={row}><span>{quantity}× Surprise Box</span><span>${subtotal.toFixed(2)}</span></div>
                     <div style={row}><span>Service fee</span><span>${serviceFee.toFixed(2)}</span></div>
-                    <div style={row}><span>Tax</span><span>${tax.toFixed(2)}</span></div>
+                    {tax > 0 && <div style={row}><span>Tax</span><span>${tax.toFixed(2)}</span></div>}
                     <div style={{ ...row, fontWeight: 800, fontSize: 16, color: '#1A1A2E', borderTop: '1px solid #f0f0f0', marginTop: 6, paddingTop: 8 }}>
                       <span>Total</span><span>${total.toFixed(2)}</span>
                     </div>

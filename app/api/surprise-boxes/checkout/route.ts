@@ -91,7 +91,8 @@ export async function POST(request: NextRequest) {
     const price = Number(drop.price)
     const subtotal = money(price * quantity)
     const cfg = await getPayConfig()
-    const taxRate = shop.tax_rate ? Number(shop.tax_rate) / 100 : 0
+    // Admin → Settings → Charge Tax on Surprise Boxes.
+    const taxRate = cfg.surpriseBoxTaxable && shop.tax_rate ? Number(shop.tax_rate) / 100 : 0
     // DonutDash keeps surprise_box_fee per box; the card processing cost is
     // built into the one service fee (see surpriseBoxServiceFee).
     const serviceFee = surpriseBoxServiceFee({

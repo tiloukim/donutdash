@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
 
   const cfg = await getPayConfig()
   return NextResponse.json(
-    { drops, fee: cfg.surpriseBoxFee, processor: { pct: cfg.processorPct, flat: cfg.processorFlat } },
+    { drops, fee: cfg.surpriseBoxFee, processor: { pct: cfg.processorPct, flat: cfg.processorFlat }, taxable: cfg.surpriseBoxTaxable },
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }
