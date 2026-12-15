@@ -45,8 +45,6 @@ export default function Navbar() {
         <div className="nav-links">
           <Link href="/surprise-boxes" className="surprise-tab">{boxLabel}</Link>
           <Link href="/shops" className="nav-link">Browse Shops</Link>
-          <Link href="/signup?role=shop_owner" className="nav-link">For Shops</Link>
-          <Link href="/surprise-boxes#for-shops" className="nav-link nav-link-wide">Sell Surprise Boxes</Link>
           <Link href="/signup?role=driver" className="nav-link">Become a Driver</Link>
           {user && <Link href="/orders" className="nav-link">Orders</Link>}
           {user && <Link href="/rewards" className="nav-link" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>Rewards</Link>}
@@ -236,14 +234,6 @@ export default function Navbar() {
         <Link href="/shops" onClick={() => setMobileOpen(false)}
           style={{ padding: '0.5rem 0', fontWeight: 500 }}>
           Browse Shops
-        </Link>
-        <Link href="/signup?role=shop_owner" onClick={() => setMobileOpen(false)}
-          style={{ padding: '0.5rem 0', fontWeight: 500 }}>
-          For Shops
-        </Link>
-        <Link href="/surprise-boxes#for-shops" onClick={() => setMobileOpen(false)}
-          style={{ padding: '0.5rem 0', fontWeight: 500 }}>
-          Sell Surprise Boxes
         </Link>
         <Link href="/signup?role=driver" onClick={() => setMobileOpen(false)}
           style={{ padding: '0.5rem 0', fontWeight: 500 }}>

@@ -84,12 +84,6 @@ img {
   .nav-links .nav-link { font-size: 0.88rem; }
 }
 
-/* Secondary links that only fit on wide screens (still in the footer and
-   the mobile menu). */
-@media (max-width: 1199px) {
-  .nav-links .nav-link-wide { display: none; }
-}
-
 .nav-link {
   font-weight: 500;
   font-size: 0.95rem;
