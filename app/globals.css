@@ -74,6 +74,22 @@ img {
   gap: 2rem;
 }
 
+@media (min-width: 1024px) {
+  .nav-links > a { white-space: nowrap; }
+}
+
+/* Laptop widths: keep every label on one line instead of wrapping. */
+@media (max-width: 1360px) {
+  .nav-links { gap: 1.1rem; }
+  .nav-links .nav-link { font-size: 0.88rem; }
+}
+
+/* Secondary links that only fit on wide screens (still in the footer and
+   the mobile menu). */
+@media (max-width: 1199px) {
+  .nav-links .nav-link-wide { display: none; }
+}
+
 .nav-link {
   font-weight: 500;
   font-size: 0.95rem;
