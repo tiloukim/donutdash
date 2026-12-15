@@ -86,7 +86,7 @@ export default function SurpriseBoxesPage() {
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
               {sorted.map(({ drop, dist }) => (
-                <SurpriseBoxCard key={drop.id} drop={drop} showShop distance={dist} />
+                <SurpriseBoxCard key={drop.id} drop={drop} showShop distance={dist} fill />
               ))}
             </div>
           )}

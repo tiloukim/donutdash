@@ -134,7 +134,9 @@ export function DistancePill({ drop, distance, small }: { drop: PublicSurpriseDr
 
 /** One Surprise Box drop. `showShop` adds the shop name + photo (home page);
  *  `distance` adds the distance badge next to the box count. */
-export function SurpriseBoxCard({ drop, showShop, distance }: { drop: PublicSurpriseDrop; showShop?: boolean; distance?: BoxDistance | null }) {
+/** `fill` stretches the card to its grid cell (the /surprise-boxes list);
+ *  otherwise it's a fixed-width card for a horizontal row. */
+export function SurpriseBoxCard({ drop, showShop, distance, fill }: { drop: PublicSurpriseDrop; showShop?: boolean; distance?: BoxDistance | null; fill?: boolean }) {
   return (
     <Link
       href={`/surprise-box/${drop.id}`}
@@ -142,7 +144,7 @@ export function SurpriseBoxCard({ drop, showShop, distance }: { drop: PublicSurp
         // A column, so the bottom block can be pinned to the bottom: cards in
         // a row stretch to the tallest, and a shop name or pickup time that
         // wraps no longer pushes one card's Reserve below its neighbour's.
-        display: 'flex', flexDirection: 'column', minWidth: 260, maxWidth: 320, flex: '0 0 auto',
+        display: 'flex', flexDirection: 'column', ...(fill ? { width: '100%' } : { minWidth: 260, maxWidth: 320, flex: '0 0 auto' }),
         background: 'white', borderRadius: 14, border: '2px solid #FFD1E8',
         overflow: 'hidden', color: '#1A1A2E', textDecoration: 'none',
       }}

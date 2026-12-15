@@ -13,7 +13,8 @@ function StarRating({ rating }: { rating: number }) {
     if (i <= Math.floor(rating)) {
       stars.push(<span key={i} style={{ color: '#FFB800' }}>&#9733;</span>)
     } else if (i - 0.5 <= rating) {
-      stars.push(<span key={i} style={{ color: '#FFB800' }}>&#9733;</span>)
+      // Half star: gold left half, grey right half.
+      stars.push(<span key={i} style={{ background: 'linear-gradient(90deg, #FFB800 50%, #ddd 50%)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>&#9733;</span>)
     } else {
       stars.push(<span key={i} style={{ color: '#ddd' }}>&#9733;</span>)
     }

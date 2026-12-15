@@ -16,6 +16,17 @@ export default function InstallPrompt() {
     if (window.matchMedia('(display-mode: standalone)').matches) return
     // Don't show if previously dismissed
     if (localStorage.getItem('pwa-install-dismissed')) return
+    // Ask returning visitors only, and never alongside the cookie notice —
+    // on a first visit the two stacked up over the bottom menu.
+    let visits = 0
+    try {
+      if (!sessionStorage.getItem('dd_visit_counted')) {
+        sessionStorage.setItem('dd_visit_counted', '1')
+        localStorage.setItem('dd_visits', String(Number(localStorage.getItem('dd_visits') || 0) + 1))
+      }
+      visits = Number(localStorage.getItem('dd_visits') || 0)
+    } catch { return }
+    if (visits < 2 || !localStorage.getItem('dd_cookie_consent')) return
 
     const handler = (e: Event) => {
       e.preventDefault()
@@ -47,20 +58,22 @@ export default function InstallPrompt() {
   return (
     <div style={{
       position: 'fixed',
-      bottom: 0,
-      left: 0,
-      right: 0,
+      left: 12,
+      right: 12,
+      bottom: 'calc(76px + env(safe-area-inset-bottom, 0px))',
+      margin: '0 auto',
+      maxWidth: 520,
+      borderRadius: 14,
       zIndex: 9998,
-      padding: '12px 16px',
-      paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
-      background: '#2D1B00',
+      padding: '10px 10px 10px 16px',
+      background: '#1A1A2E',
       color: '#fff',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: 12,
       fontSize: 14,
-      boxShadow: '0 -2px 12px rgba(0,0,0,0.15)',
+      boxShadow: '0 8px 28px rgba(0,0,0,0.25)',
     }}>
       <span style={{ flex: 1 }}>
         Add DonutDash to your home screen for a better experience
@@ -68,11 +81,11 @@ export default function InstallPrompt() {
       <button
         onClick={handleInstall}
         style={{
-          background: '#FF8C00',
+          background: '#FF1493',
           color: '#fff',
           border: 'none',
           padding: '8px 16px',
-          borderRadius: 8,
+          borderRadius: 10,
           fontWeight: 700,
           fontSize: 14,
           cursor: 'pointer',
@@ -85,7 +98,7 @@ export default function InstallPrompt() {
         onClick={handleDismiss}
         style={{
           background: 'none',
-          color: '#D4A574',
+          color: 'rgba(255,255,255,0.6)',
           border: 'none',
           padding: '8px',
           cursor: 'pointer',

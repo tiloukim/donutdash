@@ -115,8 +115,14 @@ export default function ShopDetailClient({
     }
   }
 
+  // "All" follows the tab order (Donuts first) rather than the alphabetical
+  // category order the menu arrives in, which led with kolaches and coffee.
+  const categoryRank = (c: string) => {
+    const i = CATEGORIES.findIndex(cat => cat.key === c)
+    return i < 0 ? CATEGORIES.length : i
+  }
   const filteredItems = selectedCategory === 'all'
-    ? menuItems.filter(i => i.is_available)
+    ? menuItems.filter(i => i.is_available).sort((a, b) => categoryRank(a.category) - categoryRank(b.category))
     : menuItems.filter(i => i.is_available && i.category === selectedCategory)
 
   const showCartBar = count > 0 && shop && shopId === shop.id
@@ -157,20 +163,6 @@ export default function ShopDetailClient({
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       <Navbar />
 
-      {/* Back button */}
-      <div style={{ maxWidth: 1200, margin: '0 auto', width: '100%', padding: '10px 1.5rem 0' }}>
-        <button
-          onClick={() => router.back()}
-          style={{
-            background: 'none', border: 'none', cursor: 'pointer', padding: 0,
-            display: 'flex', alignItems: 'center', gap: 6,
-            fontSize: 14, fontWeight: 600, color: '#FF8C00',
-          }}
-        >
-          <span style={{ fontSize: 20 }}>&#8249;</span> Back
-        </button>
-      </div>
-
       {/* Shop Banner */}
       <div style={{
         width: '100%',
@@ -183,6 +175,22 @@ export default function ShopDetailClient({
         position: 'relative',
         overflow: 'hidden',
       }}>
+        {/* Back, floating on the banner. A visitor who landed here from
+            Google has no page to go back to, so that goes home instead. */}
+        <button
+          onClick={() => (window.history.length > 1 ? router.back() : router.push('/'))}
+          aria-label="Back"
+          style={{
+            position: 'absolute', top: 12, left: 12, zIndex: 2,
+            background: 'rgba(255,255,255,0.92)', border: 'none', cursor: 'pointer',
+            padding: '6px 14px 6px 10px', borderRadius: 999,
+            display: 'flex', alignItems: 'center', gap: 4,
+            fontSize: 14, fontWeight: 700, color: '#1A1A2E',
+            boxShadow: '0 2px 10px rgba(0,0,0,0.18)',
+          }}
+        >
+          <span style={{ fontSize: 20, lineHeight: 1 }}>&#8249;</span> Back
+        </button>
         <div style={{
           width: '100%',
           background: 'linear-gradient(transparent, rgba(0,0,0,0.6))',
