@@ -178,3 +178,27 @@ export async function computeWelcomePromo({ svc, customerId, phone, deliveryAddr
     label: `Welcome offer (${parts.join(' + ')})`,
   }
 }
+
+/**
+ * The welcome offer as receipt copy for the register (printed above the
+ * receipt QR code), read from the same settings checkout uses so the printed
+ * offer always matches what the customer gets. Null when the offer is off.
+ * e.g. { headline: 'FREE delivery + 10% off', code: 'TYLER10' }
+ */
+export async function welcomeOfferForReceipt(svc: SupabaseClient): Promise<{ headline: string; code: string | null } | null> {
+  const { data: rows } = await svc
+    .from('dd_platform_settings')
+    .select('key, value')
+    .in('key', SETTING_KEYS as unknown as string[])
+  const cfg: Record<string, string> = {}
+  for (const row of rows || []) cfg[row.key] = row.value
+  if (cfg.welcome_promo_enabled !== 'true') return null
+
+  const value = Number(cfg.welcome_promo_value) || 0
+  const off = value > 0
+    ? (cfg.welcome_promo_type === 'amount' ? `$${value % 1 ? value.toFixed(2) : value} off` : `${value}% off`)
+    : ''
+  const parts = [cfg.welcome_promo_free_delivery === 'true' ? 'FREE delivery' : '', off].filter(Boolean)
+  if (parts.length === 0) return null
+  return { headline: parts.join(' + '), code: (cfg.welcome_promo_code || '').trim() || null }
+}

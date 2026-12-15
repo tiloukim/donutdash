@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { resolveOwnerShop as getActiveShop } from '@/lib/shop-auth'
 import { assertPosAccess } from '@/lib/pos-shop-auth'
+import { welcomeOfferForReceipt } from '@/lib/promo'
 
 // Resolve the signed-in user's POS staff profile.
 // Access rule:
@@ -77,5 +78,9 @@ export async function GET(_req: NextRequest) {
     // null/absent column never locks a shop out. The POS shows a lockout
     // screen when this is false; order creation is also rejected server-side.
     pos_enabled: shopRow.pos_enabled ?? true,
+    // Receipt QR: shops on the marketplace print the first-order offer and a
+    // QR to their own shop page (donutdash.app/go/<slug>, which counts scans).
+    shop_slug: shopRow.slug ?? null,
+    receipt_offer: shopRow.delivery_enabled ? await welcomeOfferForReceipt(svc) : null,
   })
 }
