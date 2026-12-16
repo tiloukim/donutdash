@@ -9,6 +9,7 @@ import { useCart } from '@/lib/cart-context'
 import { useAuth } from '@/lib/auth-context'
 import { SERVICE_FEE_RATE, DEFAULT_DELIVERY_FEE, MIN_ORDER_AMOUNT } from '@/lib/constants'
 import { MARKETING_SMS_WORDING } from '@/lib/marketing-wording'
+import { AKC_EARN_PER_DOLLAR, AKC_PER_DOLLAR, formatAkc, quoteAkcCredit } from '@/lib/akc'
 
 // Shop timezone (single-shop for now; mirrors SHOP_TZ in lib/shop-hours.ts).
 const SHOP_TZ = 'America/Chicago'
@@ -88,6 +89,20 @@ export default function CheckoutPage() {
   const [promo, setPromo] = useState<{ code: string; discount: number; label: string; freeDelivery?: boolean } | null>(null)
   const [promoError, setPromoError] = useState('')
   const [promoChecking, setPromoChecking] = useState(false)
+
+  // AKC rewards balance (0 for guests) and whether to spend it on this order.
+  const [akcBalance, setAkcBalance] = useState(0)
+  const [useAkc, setUseAkc] = useState(false)
+  const loadAkc = () => {
+    fetch('/api/akc')
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d) setAkcBalance(Number(d.balance) || 0) })
+      .catch(() => {})
+  }
+  useEffect(() => {
+    if (!user) return
+    loadAkc()
+  }, [user])
 
   // Auto-apply the platform welcome offer for new customers. The server decides
   // eligibility + amount; an empty code just probes for the auto discount.
@@ -318,7 +333,17 @@ export default function CheckoutPage() {
   const tip = isPickup ? 0 : tipParam
 
   const promoDiscount = promo?.discount || 0
-  const grandTotal = Math.round((total + tax + deliveryFee + serviceFee + smallOrderFee + tip - promoDiscount) * 100) / 100
+  // Same function the server uses, so the shown discount is the charged one.
+  const akcQuote = quoteAkcCredit({
+    requested: useAkc ? akcBalance : 0,
+    balance: akcBalance,
+    deliveryFee,
+    serviceFee,
+    promoDiscount,
+  })
+  const akcMax = quoteAkcCredit({ requested: akcBalance, balance: akcBalance, deliveryFee, serviceFee, promoDiscount })
+  const akcDiscount = akcQuote.discount
+  const grandTotal = Math.round((total + tax + deliveryFee + serviceFee + smallOrderFee + tip - promoDiscount - akcDiscount) * 100) / 100
 
   // Build ISO datetime for the scheduled slot. The picker shows the shop's
   // hours in SHOP-local time, so the chosen "8:00 AM" means 8:00 at the shop —
@@ -517,6 +542,8 @@ export default function CheckoutPage() {
       // server-side from the real subtotal, so these can't lower the charge.
       promo_code: promo?.code || null,
       promo_discount: promo?.discount || 0,
+      // Most AKC the customer agreed to spend; the server re-quotes it.
+      akc_redeem: akcQuote.akc,
       scheduled_for: scheduledFor,
       sourceId: token,
       idempotencyKey: checkoutKey,
@@ -534,6 +561,8 @@ export default function CheckoutPage() {
       const data = await res.json()
       if (!res.ok) {
         setError(data.error || 'Payment failed. Please try again.')
+        // Balance moved under us — show the real one before they retry.
+        if (res.status === 409) loadAkc()
         // The server responded with an error, so no charge went through —
         // start the next attempt with a fresh key (a reused key would make
         // Square replay the same decline instead of trying the fixed card).
@@ -814,6 +843,36 @@ export default function CheckoutPage() {
             )}
           </div>
 
+          {/* AKC rewards */}
+          {akcBalance > 0 && (
+            <div style={{
+              background: 'white', borderRadius: '14px', border: '1px solid #f0f0f0',
+              padding: '1.5rem', marginBottom: '1.5rem',
+            }}>
+              <h3 style={{ fontWeight: 600, fontSize: '1.05rem', marginBottom: '0.75rem', color: '#1A1A2E' }}>
+                AKC Rewards
+              </h3>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', cursor: akcMax.akc > 0 ? 'pointer' : 'default' }}>
+                <input
+                  type="checkbox"
+                  checked={useAkc && akcMax.akc > 0}
+                  disabled={akcMax.akc <= 0}
+                  onChange={e => setUseAkc(e.target.checked)}
+                  style={{ width: 18, height: 18, accentColor: '#FF1493' }}
+                />
+                <span style={{ fontSize: '0.92rem', color: '#333' }}>
+                  {akcMax.akc > 0
+                    ? <>Use <strong>{formatAkc(akcMax.akc)}</strong> for <strong>${akcMax.discount.toFixed(2)} off</strong> fees</>
+                    : 'No fees on this order for AKC to cover'}
+                </span>
+              </label>
+              <p style={{ fontSize: '0.78rem', color: '#888', marginTop: '0.6rem', marginBottom: 0, lineHeight: 1.5 }}>
+                You have {formatAkc(akcBalance)}. AKC covers delivery &amp; service fees ({formatAkc(AKC_PER_DOLLAR)} = $1).
+                You&rsquo;ll earn about {formatAkc(Math.floor(total * AKC_EARN_PER_DOLLAR))} when this order is completed.
+              </p>
+            </div>
+          )}
+
           {/* When */}
           <div style={{
             background: 'white', borderRadius: '14px', border: '1px solid #f0f0f0',
@@ -1050,6 +1109,12 @@ export default function CheckoutPage() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', marginBottom: '0.35rem', color: '#10B981', fontWeight: 600 }}>
                   <span>{promo?.label || 'Promo discount'}</span>
                   <span>−${promoDiscount.toFixed(2)}</span>
+                </div>
+              )}
+              {akcDiscount > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', marginBottom: '0.35rem', color: '#10B981', fontWeight: 600 }}>
+                  <span>AKC rewards ({formatAkc(akcQuote.akc)})</span>
+                  <span>−${akcDiscount.toFixed(2)}</span>
                 </div>
               )}
               <div style={{

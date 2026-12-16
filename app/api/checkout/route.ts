@@ -11,7 +11,7 @@ import { pushAdmins } from '@/lib/push-server'
 import { createDeliveryAndDispatch } from '@/lib/delivery-assignment'
 import { getPayConfig } from '@/lib/pay-config'
 import { checkRateLimit } from '@/lib/rate-limit'
-import { awardLoyaltyPoints } from '@/lib/loyalty'
+import { getAkcBalance, quoteAkcCredit } from '@/lib/akc'
 import { computeWelcomePromo } from '@/lib/promo'
 import crypto from 'crypto'
 
@@ -64,6 +64,7 @@ export async function POST(request: NextRequest) {
       verificationToken,
       idempotencyKey,
       customer_email,
+      akc_redeem,
     } = body
 
     // Where the customer receipt goes. Guests (anonymous sessions) have a
@@ -321,7 +322,22 @@ export async function POST(request: NextRequest) {
     const taxableBasis = (subtotal + deliveryFee + serviceFee) * taxableShare
     const tax = Math.round(taxableBasis * shopTaxRate * 100) / 100
     const tipAmount = tip || 0
-    const total = Math.round((subtotal + tax + deliveryFee + serviceFee + tipAmount - promoDiscount) * 100) / 100
+
+    // AKC rewards: the customer may spend AKC against DonutDash's own fees
+    // (delivery + service, less any promo). Taken off after tax, like the
+    // promo, and funded by the platform — the shop's subtotal-minus-commission
+    // and the driver's pay are untouched. Guests have no AKC account.
+    let akcRedeemed = 0
+    let akcDiscount = 0
+    const akcRequested = Math.floor(Number(akc_redeem) || 0)
+    if (akcRequested > 0 && !authUser.is_anonymous) {
+      const { balance } = await getAkcBalance(svc, ddUser.id)
+      const q = quoteAkcCredit({ requested: akcRequested, balance, deliveryFee, serviceFee, promoDiscount })
+      akcRedeemed = q.akc
+      akcDiscount = q.discount
+    }
+
+    const total = Math.round((subtotal + tax + deliveryFee + serviceFee + tipAmount - promoDiscount - akcDiscount) * 100) / 100
 
     // Idempotency: the browser sends a stable key per checkout attempt. If a
     // response was lost AFTER the card was charged, the retry carries the same
@@ -368,6 +384,8 @@ export async function POST(request: NextRequest) {
         delivery_instructions: isPickup ? null : (delivery_instructions || null),
         promo_code: promoCode,
         promo_discount: promoDiscount || 0,
+        akc_redeemed: akcRedeemed,
+        akc_discount: akcDiscount,
         scheduled_for: scheduled_for || null,
       })
       .select()
@@ -385,6 +403,26 @@ export async function POST(request: NextRequest) {
         if (dup) return NextResponse.json({ ok: true, orderId: dup.id })
       }
       return NextResponse.json({ error: orderError.message }, { status: 500 })
+    }
+
+    // Spend the AKC now, BEFORE the card is charged: the discount is already in
+    // `total`, so if the balance moved since the quote (another tab, another
+    // order) we must stop here rather than charge a discounted total we cannot
+    // fund. A declined card or abandoned payment link later cancels the order,
+    // and the dd_akc_order_sync trigger gives the AKC back.
+    if (akcRedeemed > 0) {
+      const { error: akcErr } = await svc.rpc('dd_akc_redeem', {
+        p_order_id: order.id, p_customer: ddUser.id, p_amount: akcRedeemed,
+      })
+      if (akcErr) {
+        await svc.from('dd_orders').delete().eq('id', order.id)
+        const insufficient = /AKC_INSUFFICIENT/.test(akcErr.message)
+        return NextResponse.json({
+          error: insufficient
+            ? 'Your AKC balance changed. Please review your order and try again.'
+            : 'Could not apply your AKC. Please try again.',
+        }, { status: insufficient ? 409 : 500 })
+      }
     }
 
     // Insert order items
@@ -410,13 +448,14 @@ export async function POST(request: NextRequest) {
       .insert(orderItems)
 
     if (itemsError) {
+      // Deleting the order fires no status trigger, so return the AKC first.
+      if (akcRedeemed > 0) await svc.rpc('dd_akc_restore_redeem', { p_order_id: order.id })
       await supabase.from('dd_orders').delete().eq('id', order.id)
       return NextResponse.json({ error: itemsError.message }, { status: 500 })
     }
 
-    // Award loyalty points: 1 point per $1 of subtotal (fire and forget).
-    awardLoyaltyPoints(svc, { userId: ddUser.id, orderId: order.id, subtotal, source: 'online order' })
-      .catch((e) => console.error('Loyalty points error:', e))
+    // AKC is earned when the order completes (delivered / picked up), by the
+    // dd_akc_order_sync trigger — not here, so a cancelled order never earns.
 
     // Notify admins of new order (fire and forget)
     const shopName = shop?.name || 'a shop'
@@ -546,16 +585,28 @@ export async function POST(request: NextRequest) {
       referenceId: order.id,
     }
 
+    const squareDiscounts: { name: string; amountMoney: { amount: bigint; currency: 'USD' }; scope: 'ORDER' }[] = []
     if (promoDiscount > 0) {
-      squareOrder.discounts = [{
+      squareDiscounts.push({
         name: `Promo: ${promo_code || 'Discount'}`,
         amountMoney: {
           amount: BigInt(Math.round(promoDiscount * 100)),
           currency: 'USD',
         },
         scope: 'ORDER',
-      }]
+      })
     }
+    if (akcDiscount > 0) {
+      squareDiscounts.push({
+        name: `AKC rewards (${akcRedeemed.toLocaleString('en-US')} AKC)`,
+        amountMoney: {
+          amount: BigInt(Math.round(akcDiscount * 100)),
+          currency: 'USD',
+        },
+        scope: 'ORDER',
+      })
+    }
+    if (squareDiscounts.length) squareOrder.discounts = squareDiscounts
 
     // Two payment modes:
     //  - Embedded (Web Payments SDK): the client sends a one-time `sourceId`
@@ -732,6 +783,7 @@ export async function POST(request: NextRequest) {
             <div style="display:flex;justify-content:space-between;"><span>Service Fee</span><span>$${serviceFee.toFixed(2)}</span></div>
             ${tipAmount > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Tip</span><span>$${tipAmount.toFixed(2)}</span></div>` : ''}
             ${promoDiscount > 0 ? `<div style="display:flex;justify-content:space-between;color:#10B981;"><span>Promo Discount</span><span>-$${promoDiscount.toFixed(2)}</span></div>` : ''}
+            ${akcDiscount > 0 ? `<div style="display:flex;justify-content:space-between;color:#10B981;"><span>AKC Rewards (${akcRedeemed.toLocaleString('en-US')} AKC)</span><span>-$${akcDiscount.toFixed(2)}</span></div>` : ''}
             <div style="display:flex;justify-content:space-between;font-weight:700;font-size:16px;border-top:1px solid #FFE8D6;padding-top:8px;margin-top:8px;"><span>Total</span><span>$${total.toFixed(2)}</span></div>
           </div>
         </div>

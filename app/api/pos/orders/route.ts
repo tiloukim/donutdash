@@ -3,7 +3,7 @@ import { authorizeForShop } from '@/lib/pos-shop-auth'
 // Type-only use: svc comes from authorizeForShop, but its type is the one
 // createServiceClient returns.
 import type { createServiceClient } from '@/lib/supabase/server'
-import { awardLoyaltyPoints, type LoyaltyAward } from '@/lib/loyalty'
+import { readAkcEarn, type AkcEarnResult } from '@/lib/akc'
 import { notifyAdmins } from '@/lib/sms'
 import { POS_CARD_TRANSACTION_FEE } from '@/lib/constants'
 import { resolveClientTime } from '@/lib/pos-client-time'
@@ -622,32 +622,23 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Loyalty: award points to the attached walk-in customer (1 pt per $1 of
-  // subtotal), same rules as online orders. Non-fatal — a loyalty hiccup must
-  // never fail a sale the customer already paid for. Returned so the POS can
-  // show "Earned X pts · <balance> total" on the receipt screen.
-  //
-  // Superseded by DonutDash Cash and kept running only so the online channel
-  // and the tier badges keep working until that side is migrated too. Retire
-  // this block, not the tables, once online earns Cash as well.
-  let loyalty: LoyaltyAward | null = null
+  // AKC rewards replace the old loyalty points. The dd_akc_order_sync trigger
+  // already earned them when this completed sale was inserted; this only
+  // reads the result back. Returned in the old `loyalty` shape the register
+  // app expects ({ earned, balance, tier }). Non-fatal.
+  let loyalty: AkcEarnResult | null = null
   if (body.customer_id) {
     try {
-      loyalty = await awardLoyaltyPoints(svc, {
-        userId: body.customer_id,
-        orderId: order.id,
-        subtotal: Math.round(recomputedSubtotal * 100) / 100,
-        source: 'POS sale',
-      })
+      loyalty = await readAkcEarn(svc, order.id, body.customer_id)
     } catch (e) {
-      console.error('POS loyalty award error:', e)
+      console.error('POS AKC readout error:', e)
     }
   }
 
   return NextResponse.json({
     id: order.id,
     short_code: order.short_code,
-    loyalty: loyalty ? { earned: loyalty.earned, balance: loyalty.points, tier: loyalty.tier } : null,
+    loyalty,
     cash,
   })
 }

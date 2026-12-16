@@ -15,7 +15,7 @@ export async function GET() {
 
     // Fetch all stats in parallel
     const [ordersRes, deliveriesRes, shopsRes, driversRes, usersRes] = await Promise.all([
-      svc.from('dd_orders').select('id, total, subtotal, delivery_fee, service_fee, tax, tip, status, commission_pct, order_type, refund_amount, promo_discount, discount_amount, cash_discount_amount'),
+      svc.from('dd_orders').select('id, total, subtotal, delivery_fee, service_fee, tax, tip, status, commission_pct, order_type, refund_amount, promo_discount, akc_discount, discount_amount, cash_discount_amount'),
       svc.from('dd_deliveries').select('id, driver_earnings, status'),
       svc.from('dd_shops').select('id, is_active'),
       svc.from('dd_users').select('id').eq('role', 'driver').eq('is_active', true),
@@ -69,7 +69,7 @@ export async function GET() {
     // must be subtracted from net profit — otherwise profit is overstated by the
     // promo we handed out. (e.g. WELCOME10 knocking $1.45 off an order.)
     const platformDiscounts = Math.round(validOrders.reduce((sum, o) =>
-      sum + effFee(Number(o.promo_discount || 0) + Number(o.discount_amount || 0) + Number(o.cash_discount_amount || 0), o), 0) * 100) / 100
+      sum + effFee(Number(o.promo_discount || 0) + Number(o.akc_discount || 0) + Number(o.discount_amount || 0) + Number(o.cash_discount_amount || 0), o), 0) * 100) / 100
 
     // Net profit = commissions + service fees + delivery fees + tips collected
     //              - driver payouts (which include tips paid out)

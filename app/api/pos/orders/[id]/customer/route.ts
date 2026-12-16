@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
-import { awardLoyaltyPoints } from '@/lib/loyalty'
+import { readAkcEarn } from '@/lib/akc'
 import { assertPosAccess } from '@/lib/pos-shop-auth'
 
 // PATCH /api/pos/orders/:id/customer
@@ -101,22 +101,15 @@ export async function PATCH(
     return NextResponse.json({ error: updateErr.message }, { status: 500 })
   }
 
-  // Award loyalty for a post-sale attach — the moment most walk-ins volunteer
-  // their info. Idempotent (skipIfAwarded) so an order that already earned at
-  // creation isn't double-credited. Non-fatal.
+  // A post-sale attach is the moment most walk-ins volunteer their info. The
+  // customer_id update above fired the dd_akc_order_sync trigger, which earned
+  // AKC for this completed sale (once per order). Read it back. Non-fatal.
   let loyalty = null
   if (body.customer_id) {
     try {
-      const award = await awardLoyaltyPoints(svc, {
-        userId: body.customer_id,
-        orderId,
-        subtotal: Number(order.subtotal ?? 0),
-        source: 'POS sale',
-        skipIfAwarded: true,
-      })
-      if (award) loyalty = { earned: award.earned, balance: award.points, tier: award.tier }
+      loyalty = await readAkcEarn(svc, orderId, body.customer_id)
     } catch (e) {
-      console.error('POS attach loyalty award error:', e)
+      console.error('POS attach AKC readout error:', e)
     }
   }
 
