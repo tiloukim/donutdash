@@ -25,6 +25,8 @@ interface Trace {
       service_fee: number
       tip: number
       promo_discount: number
+      akc_discount?: number
+      akc_redeemed?: number
     }
   }
   splits: {
@@ -128,6 +130,7 @@ export default function PayoutTracePage({ params }: { params: Promise<{ id: stri
         <Row label="Service fee" value={fmt(c.service_fee)} subtle />
         {c.tip > 0 && <Row label="Tip" value={fmt(c.tip)} subtle />}
         {c.promo_discount > 0 && <Row label="Promo discount" value={`−${fmt(c.promo_discount)}`} color="#DC2626" />}
+        {(c.akc_discount ?? 0) > 0 && <Row label={`AKC rewards (${(c.akc_redeemed ?? 0).toLocaleString('en-US')} AKC)`} value={`−${fmt(c.akc_discount ?? 0)}`} color="#DC2626" />}
         <Row label="Total" value={fmt(trace.customer.paid)} bold />
       </Card>
 

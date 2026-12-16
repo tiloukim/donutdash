@@ -37,7 +37,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     .select(`
       id, short_code, status, order_type, payment_method, payment_id,
       subtotal, tax, delivery_fee, service_fee, tip, total, refund_amount,
-      promo_discount, commission_pct, created_at, shop_id,
+      promo_discount, akc_discount, akc_redeemed, commission_pct, created_at, shop_id,
       customer:dd_users!customer_id(id, name, email),
       shop:dd_shops!shop_id(id, name, owner_id),
       delivery:dd_deliveries(driver_id, driver_earnings, base_pay, distance_miles, status, delivered_at,
@@ -57,6 +57,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const total = Number(order.total || 0)
   const refundAmount = Number(order.refund_amount || 0)
   const promoDiscount = Number(order.promo_discount || 0)
+  const akcDiscount = Number((order as { akc_discount?: number }).akc_discount || 0)
+  const akcRedeemed = Number((order as { akc_redeemed?: number }).akc_redeemed || 0)
   const commissionRate = resolveCommissionRate(order)
   const commission = +(subtotal * commissionRate).toFixed(2)
   const shopGross = +(subtotal - commission).toFixed(2)
@@ -111,6 +113,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         service_fee: serviceFee,
         tip,
         promo_discount: promoDiscount,
+        akc_discount: akcDiscount,
+        akc_redeemed: akcRedeemed,
       },
     },
     splits: {

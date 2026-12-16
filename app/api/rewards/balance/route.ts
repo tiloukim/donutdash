@@ -4,6 +4,7 @@ import { normalizePhone } from '@/lib/phone'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
 import { checkVerificationCode } from '@/lib/phone-verify'
+import { getAkcBalance } from '@/lib/akc'
 
 export const dynamic = 'force-dynamic'
 
@@ -73,7 +74,7 @@ export async function POST(req: NextRequest) {
   if (!customer) {
     // Verified, but we have never seen them. Not an error — they just have no
     // balance yet, and saying so plainly beats an empty screen.
-    return NextResponse.json({ found: false, shops: [] })
+    return NextResponse.json({ found: false, shops: [], akc: null })
   }
 
   const { data: wallets } = await svc
@@ -121,5 +122,8 @@ export async function POST(req: NextRequest) {
   // session is worth to anyone who should not have it.
   const firstName = (customer.name ?? '').trim().split(/\s+/)[0] || null
 
-  return NextResponse.json({ found: true, first_name: firstName, shops })
+  // AKC is one platform-wide balance, not per shop.
+  const akc = await getAkcBalance(svc, customer.id)
+
+  return NextResponse.json({ found: true, first_name: firstName, shops, akc })
 }

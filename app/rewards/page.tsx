@@ -17,6 +17,7 @@
 import { useState } from 'react'
 import Navbar from '@/components/Navbar'
 import Link from 'next/link'
+import { AKC_PER_DOLLAR, formatAkc } from '@/lib/akc'
 
 interface ShopBalance {
   shop_name: string
@@ -35,7 +36,12 @@ export default function RewardsPage() {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [result, setResult] = useState<{ found: boolean; first_name: string | null; shops: ShopBalance[] } | null>(null)
+  const [result, setResult] = useState<{
+    found: boolean
+    first_name: string | null
+    shops: ShopBalance[]
+    akc: { balance: number; lifetime_earned: number; lifetime_redeemed: number } | null
+  } | null>(null)
 
   // Display as (903) 555-1234 while keeping only digits in state, so the
   // request always carries something the server can normalise.
@@ -84,12 +90,14 @@ export default function RewardsPage() {
   }
 
   const total = (result?.shops ?? []).reduce((s, x) => s + x.balance_cents, 0)
+  const akc = result?.akc ?? null
+  const showAkc = !!akc && (akc.balance > 0 || akc.lifetime_earned > 0)
 
   return (
     <>
       <Navbar />
       <main style={{ maxWidth: 560, margin: '0 auto', padding: '32px 20px 64px' }}>
-        <h1 style={{ fontSize: 28, fontWeight: 800, marginBottom: 6 }}>DonutDash Cash</h1>
+        <h1 style={{ fontSize: 28, fontWeight: 800, marginBottom: 6 }}>Your Rewards</h1>
         <p style={{ fontSize: 14, color: '#666', marginTop: 0, marginBottom: 28 }}>
           Check what you&rsquo;ve earned. Enter your mobile number and we&rsquo;ll text you a code.
         </p>
@@ -152,6 +160,21 @@ export default function RewardsPage() {
 
         {step === 'done' && result && (
           <>
+            {/* AKC: one balance, spendable at any shop on DonutDash's own
+                fees, so it sits above the per-shop Cash list. */}
+            {showAkc && akc && (
+              <div style={{ background: 'linear-gradient(135deg,#1A1A2E,#3B2F63)', borderRadius: 14, padding: 22, color: '#fff', marginBottom: 18 }}>
+                <p style={{ margin: 0, fontSize: 13, opacity: 0.85, fontWeight: 600 }}>AngkorCoin rewards</p>
+                <p style={{ margin: '4px 0 0', fontSize: 34, fontWeight: 800, letterSpacing: -0.5 }}>{formatAkc(akc.balance)}</p>
+                <p style={{ margin: '4px 0 0', fontSize: 14, opacity: 0.9 }}>
+                  Worth {money(Math.floor(akc.balance / (AKC_PER_DOLLAR / 100)))} off delivery &amp; service fees
+                </p>
+                <p style={{ margin: '10px 0 0', fontSize: 12, opacity: 0.75, lineHeight: 1.5 }}>
+                  Earn 10 AKC for every $1 you spend at any DonutDash shop. Use them at online checkout
+                  ({formatAkc(AKC_PER_DOLLAR)} = $1 off). Earned {formatAkc(akc.lifetime_earned)} &middot; used {formatAkc(akc.lifetime_redeemed)}
+                </p>
+              </div>
+            )}
             {result.shops.length === 0 ? (
               <div style={{ background: '#fff', borderRadius: 12, border: '1px solid #FFE4EF', padding: 28, textAlign: 'center' }}>
                 <p style={{ fontSize: 16, fontWeight: 700, marginTop: 0, marginBottom: 6 }}>
