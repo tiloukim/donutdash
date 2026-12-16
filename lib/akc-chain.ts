@@ -41,10 +41,11 @@ export async function hotWalletBalances(): Promise<{ address: string; sol: numbe
   }
 }
 
-/** What 1,000 AKC sells for on Raydium today, in USD. Mainnet only; null when
- *  unknown. Shown beside the in-app value ($1.00) before every withdrawal. */
+/** What 1,000 real AKC sells for on Raydium today, in USD; null when unknown.
+ *  Always the mainnet pool, whatever SOLANA_CLUSTER is: the price shown to
+ *  customers and shop owners is the real coin's, even while withdrawals are
+ *  still tested on devnet. */
 export async function marketUsdPer1000(): Promise<number | null> {
-  if (SOLANA_CLUSTER !== 'mainnet-beta') return null
   const pool = process.env.AKC_RAYDIUM_POOL || '5Es5dwfRK4fKhZhXS9mPKSEv477gnu2bTWH5QwWUaC5x'
   const SOL = 'So11111111111111111111111111111111111111112'
   try {
