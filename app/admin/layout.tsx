@@ -54,6 +54,7 @@ const ALL_NAV_ITEMS: { href: keyof typeof PAGE_ROLES; label: string; icon: strin
   { href: '/admin/broadcast',        label: 'Broadcast',       icon: '📢' },
   { href: '/admin/access-matrix',    label: 'Role Access',     icon: '🎨' },
   { href: '/admin/tax',              label: 'Tax Center',      icon: '🧾' },
+  { href: '/admin/akc',              label: 'AKC Withdrawals', icon: '🪙' },
   { href: '/admin/settings',         label: 'Settings',        icon: '⚙️' },
 ]
 

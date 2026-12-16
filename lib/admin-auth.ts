@@ -82,6 +82,7 @@ export const PAGE_ROLES: Record<string, readonly AdminPortalRole[]> = {
   '/admin/broadcast':        ['admin', 'general_manager', 'marketing_manager'],
   '/admin/access-matrix':    ['admin'],
   '/admin/tax':              ['admin'],
+  '/admin/akc':              ['admin'],
   '/admin/settings':         ['admin'],
 }
 
@@ -119,6 +120,7 @@ export const ADMIN_PAGE_META: Record<
   '/admin/access-matrix':    { label: 'Role Access',    icon: '🎨', group: 'admin' },
   '/admin/claim-requests':   { label: 'Claim Requests', icon: '🏷️', group: 'admin' },
   '/admin/tax':              { label: 'Tax Center',     icon: '🧾', group: 'admin' },
+  '/admin/akc':              { label: 'AKC Withdrawals', icon: '🪙', group: 'admin' },
   '/admin/settings':         { label: 'Settings',       icon: '⚙️', group: 'admin' },
 }
 

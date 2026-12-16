@@ -1,0 +1,18 @@
+{
+  "name": "akc-sender",
+  "private": true,
+  "version": "1.0.0",
+  "description": "DonutDash AKC withdrawal sender. Runs on the VPS, never on Vercel.",
+  "type": "module",
+  "main": "index.mjs",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@solana/spl-token": "^0.4.9",
+    "@solana/web3.js": "^1.98.0",
+    "bs58": "^6.0.0",
+    "pg": "^8.13.0"
+  }
+}

@@ -18,6 +18,7 @@ import { useState } from 'react'
 import Navbar from '@/components/Navbar'
 import Link from 'next/link'
 import { AKC_PER_DOLLAR, formatAkc } from '@/lib/akc'
+import AkcWithdrawCard from '@/components/AkcWithdrawCard'
 
 interface ShopBalance {
   shop_name: string
@@ -101,6 +102,9 @@ export default function RewardsPage() {
         <p style={{ fontSize: 14, color: '#666', marginTop: 0, marginBottom: 28 }}>
           Check what you&rsquo;ve earned. Enter your mobile number and we&rsquo;ll text you a code.
         </p>
+
+        {/* Signed-in customers only; renders nothing otherwise. */}
+        <AkcWithdrawCard />
 
         {step === 'phone' && (
           <div style={{ background: '#fff', borderRadius: 12, border: '1px solid #FFE4EF', padding: 24 }}>
