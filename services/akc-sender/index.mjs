@@ -50,7 +50,12 @@ const MEMO_PROGRAM = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'
 const hot = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(env('HOT_WALLET_KEYPAIR'), 'utf8'))))
 const hotAta = getAssociatedTokenAddressSync(MINT, hot.publicKey)
 const conn = new Connection(RPC_URL, 'confirmed')
-const db = new pg.Pool({ connectionString: env('DATABASE_URL'), max: 2, ssl: { rejectUnauthorized: false } })
+// SSL is on for Supabase; DATABASE_SSL=false only for a local test database.
+const db = new pg.Pool({
+  connectionString: env('DATABASE_URL'),
+  max: 1,
+  ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false },
+})
 
 const log = (...a) => console.log(new Date().toISOString(), ...a)
 
@@ -81,7 +86,9 @@ async function settleSent() {
   const rows = await sentRows()
   if (!rows.length) return
   const { value: statuses } = await conn.getSignatureStatuses(rows.map((r) => r.signature), { searchTransactionHistory: true })
-  const height = await conn.getBlockHeight('confirmed')
+  // Finalized height: only once a FINALIZED block is past the deadline can we be
+  // sure the transaction can never land, so a retry can never pay twice.
+  const height = await conn.getBlockHeight('finalized')
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i]
     const st = statuses[i]
