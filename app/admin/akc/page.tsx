@@ -41,6 +41,7 @@ const LIMITS: [string, string][] = [
   ['auto_approve_below', 'Auto-approve below (AKC, 0 = never)'],
   ['wallet_change_cooldown_hours', 'Wallet change cooldown (hours)'],
   ['max_attempts', 'Send attempts before failing'],
+  ['shop_earn_per_order', 'Shop reward per online order (AKC, 0 = off)'],
 ]
 
 export default function AdminAkcPage() {

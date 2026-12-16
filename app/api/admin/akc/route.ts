@@ -57,7 +57,7 @@ export async function GET() {
 const SETTING_KEYS = [
   'withdrawals_enabled', 'invite_only', 'min_amount', 'daily_cap_per_user', 'daily_cap_global',
   'hold_days', 'min_account_age_days', 'min_completed_orders', 'auto_approve_below',
-  'wallet_change_cooldown_hours', 'max_attempts',
+  'wallet_change_cooldown_hours', 'max_attempts', 'shop_earn_per_order',
 ] as const
 
 export async function POST(req: NextRequest) {

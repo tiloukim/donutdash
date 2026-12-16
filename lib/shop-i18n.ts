@@ -17,6 +17,7 @@ const translations = {
   // from anything else once online orders could also be collected in store.
   'nav.walkins': { en: 'POS Sales', km: 'ការលក់តាមម៉ាស៊ីនគិតលុយ' },
   'nav.earnings': { en: 'Earnings', km: 'ចំណូល' },
+  'nav.akc': { en: 'AKC Rewards', km: 'រង្វាន់ AKC' },
   'nav.promote': { en: 'Promote', km: 'ផ្សព្វផ្សាយ' },
   'nav.surpriseBoxes': { en: 'Surprise Boxes', km: 'ប្រអប់អច្ឆរិយៈ' },
   'nav.marketing': { en: 'Marketing', km: 'ទីផ្សារ' },
