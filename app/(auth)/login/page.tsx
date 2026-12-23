@@ -6,11 +6,13 @@ import Link from 'next/link'
 import { useAuth } from '@/lib/auth-context'
 import { isAnyManager } from '@/lib/admin-auth'
 import Turnstile from '@/components/Turnstile'
+import { ambassadorNextPath } from '@/lib/ambassador/core'
 
 export default function LoginPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const claimShopId = searchParams.get('claim')
+  const nextPath = ambassadorNextPath(searchParams.get('next'))
   const isApp = searchParams.get('app') === '1' || (typeof window !== 'undefined' && !!(window as unknown as Record<string, unknown>).ReactNativeWebView)
   const { supabase, refreshUser } = useAuth()
   const [email, setEmail] = useState('')
@@ -92,6 +94,8 @@ export default function LoginPage() {
           return
         }
       }
+
+      if (nextPath) { router.push(nextPath); return }
 
       // Role-based redirect after login (skip in mobile app — always go to customer home)
       if (!isApp) {

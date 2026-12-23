@@ -10,6 +10,7 @@ import { useAuth } from '@/lib/auth-context'
 import { SERVICE_FEE_RATE, DEFAULT_DELIVERY_FEE, MIN_ORDER_AMOUNT } from '@/lib/constants'
 import { MARKETING_SMS_WORDING } from '@/lib/marketing-wording'
 import { AKC_EARN_PER_DOLLAR, AKC_PER_DOLLAR, formatAkc, quoteAkcCredit } from '@/lib/akc'
+import AmbassadorCodeField from '@/components/AmbassadorCodeField'
 
 // Shop timezone (single-shop for now; mirrors SHOP_TZ in lib/shop-hours.ts).
 const SHOP_TZ = 'America/Chicago'
@@ -89,6 +90,7 @@ export default function CheckoutPage() {
   const [promo, setPromo] = useState<{ code: string; discount: number; label: string; freeDelivery?: boolean } | null>(null)
   const [promoError, setPromoError] = useState('')
   const [promoChecking, setPromoChecking] = useState(false)
+  const [ambassadorCode, setAmbassadorCode] = useState<string | null>(null)
 
   // AKC rewards balance (0 for guests) and whether to spend it on this order.
   const [akcBalance, setAkcBalance] = useState(0)
@@ -542,6 +544,8 @@ export default function CheckoutPage() {
       // server-side from the real subtotal, so these can't lower the charge.
       promo_code: promo?.code || null,
       promo_discount: promo?.discount || 0,
+      // Typed ambassador code; the server falls back to the /r/<code> cookie.
+      ambassador_code: ambassadorCode,
       // Most AKC the customer agreed to spend; the server re-quotes it.
       akc_redeem: akcQuote.akc,
       scheduled_for: scheduledFor,
@@ -842,6 +846,8 @@ export default function CheckoutPage() {
               </>
             )}
           </div>
+
+          <AmbassadorCodeField onChange={setAmbassadorCode} />
 
           {/* AKC rewards */}
           {akcBalance > 0 && (

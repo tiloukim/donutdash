@@ -8,6 +8,7 @@ import ConditionalFooter from '@/components/ConditionalFooter'
 import CookieConsent from '@/components/CookieConsent'
 import InstallPrompt from '@/components/InstallPrompt'
 import PageTracker from '@/components/PageTracker'
+import AmbassadorReferralApplier from '@/components/AmbassadorReferralApplier'
 import { Analytics } from '@vercel/analytics/next'
 import './globals.css'
 
@@ -171,6 +172,7 @@ export default function RootLayout({
             <ConditionalFooter />
           </CartProvider>
           <PageTracker />
+          <AmbassadorReferralApplier />
         </AuthProvider>
         <InstallPrompt />
         <CookieConsent />

@@ -63,8 +63,14 @@ export async function POST(request: NextRequest) {
     const { data: ddUser } = await svc.from('dd_users').select('id, referred_by').eq('auth_id', authUser.id).single()
     if (!ddUser) return NextResponse.json({ error: 'User not found' }, { status: 404 })
 
-    // Check if already referred
+    // Check if already referred — by this program or by a DonutDash ambassador
+    // (one referral program per customer).
     if (ddUser.referred_by) {
+      return NextResponse.json({ error: 'You have already used a referral code' }, { status: 400 })
+    }
+    const { data: ambAttr } = await svc.from('dd_referral_attributions')
+      .select('id').eq('subject_type', 'customer').eq('customer_id', ddUser.id).maybeSingle()
+    if (ambAttr) {
       return NextResponse.json({ error: 'You have already used a referral code' }, { status: 400 })
     }
 
