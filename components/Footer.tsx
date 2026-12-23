@@ -183,7 +183,7 @@ export default function Footer() {
           </div>
 
           <div>
-            <h4 className="dd-footer-heading">Drivers</h4>
+            <h4 className="dd-footer-heading">Earn with DonutDash</h4>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               <Link href="/signup?role=driver" className="dd-footer-link">Become a Driver</Link>
               <Link href="/login" className="dd-footer-link">Driver Login</Link>
