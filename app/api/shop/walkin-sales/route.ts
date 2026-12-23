@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { resolveOwnerShop as getActiveShop } from '@/lib/shop-auth'
+import { resolveCommissionRate } from '@/lib/constants'
 
 // GET /api/shop/walkin-sales?from=YYYY-MM-DD&to=YYYY-MM-DD&limit=n
 //
@@ -94,6 +95,38 @@ export async function GET(req: Request) {
 
   const rows = data ?? []
 
+  // DonutDash online orders (delivery + pickup) for the same days, so the
+  // page can show everything the shop sold in one total. Same math as
+  // /api/shop/earnings: food subtotal net of refunds (refund shared
+  // proportionally), and the shop's share after that order's commission.
+  // Delivery fees, service fees, tips and tax on online orders are not the
+  // shop's takings, so they are left out.
+  const { data: onlineRows, error: onlineErr } = await svc
+    .from('dd_orders')
+    .select('subtotal, total, commission_pct, refund_amount')
+    .eq('shop_id', shop.id)
+    .neq('status', 'cancelled')
+    .in('order_type', ['delivery', 'pickup'])
+    .gte('created_at', range.start)
+    .lte('created_at', range.end)
+    .limit(5000)
+  if (onlineErr) return NextResponse.json({ error: onlineErr.message }, { status: 500 })
+  let onlineSales = 0
+  let onlineEarnings = 0
+  for (const o of onlineRows ?? []) {
+    const subtotal = Number(o.subtotal || 0)
+    const total = Number(o.total || 0)
+    const refund = Number(o.refund_amount || 0)
+    const eff = refund > 0 && total > 0 ? Math.max(0, subtotal * (1 - Math.min(refund / total, 1))) : subtotal
+    onlineSales += eff
+    onlineEarnings += eff * (1 - resolveCommissionRate(o))
+  }
+  const online = {
+    count: (onlineRows ?? []).length,
+    sales: Math.round(onlineSales * 100) / 100,
+    earnings: Math.round(onlineEarnings * 100) / 100,
+  }
+
   // The processor's cut on this day's card sales, as recorded per order when
   // the sale was rung. Keyed by order so it covers exactly the sales listed
   // above, including any the page's limit truncated away — which keeps the
@@ -170,6 +203,7 @@ export async function GET(req: Request) {
 
   return NextResponse.json({
     from, to,
+    online,
     count: sales.length,
     // True when the cap was hit — the totals below cover only what was
     // returned, so the UI must say so rather than present a partial day as
