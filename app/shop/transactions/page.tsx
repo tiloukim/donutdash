@@ -330,7 +330,7 @@ export default function ShopTransactions() {
 
       {!loading && !error && totals && (
         <>
-          <SectionHead title="DonutDash POS" count={sales.length} />
+          <SectionHead title="DonutDash POS" count={totals.cashCount + totals.cardCount} />
           {/* Net, not gross — a refunded sale should not read as money kept. */}
           <div style={{ ...card, padding: 16, marginBottom: 14 }}>
             <div style={{ fontSize: 12, color: '#666', fontWeight: 700, letterSpacing: 0.4 }}>TAKEN  ·  INCL. TAX &amp; FEES</div>
@@ -394,7 +394,7 @@ export default function ShopTransactions() {
 
           {truncated && (
             <p style={{ fontSize: 12, color: '#B54708', background: '#FFFAEB', border: '1px solid #FEDF89', borderRadius: 8, padding: '8px 10px', margin: '0 0 12px' }}>
-              Showing the most recent {sales.length} sales for {multiDay ? 'these days' : 'this day'} — the totals above cover only these.
+              The list shows the most recent {sales.length} of {totals.cashCount + totals.cardCount} sales for {multiDay ? 'these days' : 'this day'}. The totals above include every sale.
             </p>
           )}
 
@@ -498,7 +498,7 @@ export default function ShopTransactions() {
         <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 2px' }}>POS sales — {prettyRange(from, to)}</h2>
         <p style={{ fontSize: 11, color: '#444', margin: '0 0 12px' }}>
           Takings: what went through the till, including sales tax and the card fee. Not revenue.
-          {truncated ? ' Partial — the list was truncated.' : ''}
+          {truncated ? ` The sale list below shows the most recent ${sales.length}; the totals include every sale.` : ''}
         </p>
 
         {totals && (

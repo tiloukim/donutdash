@@ -46,6 +46,21 @@ function dayRange(from: string, to: string, offsetMinutes: number) {
   return { start: start.toISOString(), end: end.toISOString() }
 }
 
+// Supabase returns at most 1,000 rows per request, so whole-range totals
+// page through the rows rather than trusting a single select.
+const PAGE = 1000
+const MAX_TOTAL_ROWS = 50_000
+async function fetchAllRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = []
+  for (let start = 0; start < MAX_TOTAL_ROWS; start += PAGE) {
+    const { data, error } = await page(start, start + PAGE - 1)
+    if (error) throw new Error(error.message)
+    out.push(...(data ?? []))
+    if (!data || data.length < PAGE) break
+  }
+  return out
+}
+
 export async function GET(req: Request) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -101,19 +116,41 @@ export async function GET(req: Request) {
   // proportionally), and the shop's share after that order's commission.
   // Delivery fees, service fees, tips and tax on online orders are not the
   // shop's takings, so they are left out.
-  const { data: onlineRows, error: onlineErr } = await svc
-    .from('dd_orders')
-    .select('subtotal, total, commission_pct, refund_amount')
-    .eq('shop_id', shop.id)
-    .neq('status', 'cancelled')
-    .in('order_type', ['delivery', 'pickup'])
-    .gte('created_at', range.start)
-    .lte('created_at', range.end)
-    .limit(5000)
-  if (onlineErr) return NextResponse.json({ error: onlineErr.message }, { status: 500 })
+  type OnlineRow = { subtotal: number | null; total: number | null; commission_pct: number | null; refund_amount: number | null }
+  type TotalRow = { payment_method: string | null; total: number | null; refund_amount: number | null; tip: number | null; card_surcharge_amount: number | null }
+  let onlineRows: OnlineRow[]
+  let totalRows: TotalRow[]
+  try {
+    ;[onlineRows, totalRows] = await Promise.all([
+      fetchAllRows<OnlineRow>((a, b) => svc
+        .from('dd_orders')
+        .select('subtotal, total, commission_pct, refund_amount')
+        .eq('shop_id', shop.id)
+        .neq('status', 'cancelled')
+        .in('order_type', ['delivery', 'pickup'])
+        .gte('created_at', range.start)
+        .lte('created_at', range.end)
+        .order('created_at')
+        .range(a, b)),
+      // Every walk-in sale in the range, for the totals. The list above is
+      // capped; the totals must not be, or a long range silently drops its
+      // oldest days.
+      fetchAllRows<TotalRow>((a, b) => svc
+        .from('dd_orders')
+        .select('payment_method, total, refund_amount, tip, card_surcharge_amount')
+        .eq('shop_id', shop.id)
+        .eq('order_type', 'pos_walkin')
+        .gte('created_at', range.start)
+        .lte('created_at', range.end)
+        .order('created_at')
+        .range(a, b)),
+    ])
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : 'Could not load totals' }, { status: 500 })
+  }
   let onlineSales = 0
   let onlineEarnings = 0
-  for (const o of onlineRows ?? []) {
+  for (const o of onlineRows) {
     const subtotal = Number(o.subtotal || 0)
     const total = Number(o.total || 0)
     const refund = Number(o.refund_amount || 0)
@@ -122,7 +159,7 @@ export async function GET(req: Request) {
     onlineEarnings += eff * (1 - resolveCommissionRate(o))
   }
   const online = {
-    count: (onlineRows ?? []).length,
+    count: onlineRows.length,
     sales: Math.round(onlineSales * 100) / 100,
     earnings: Math.round(onlineEarnings * 100) / 100,
   }
@@ -193,33 +230,40 @@ export async function GET(req: Request) {
     }
   })
 
-  // Totals over what was actually returned. Net of refunds, because the
-  // question an owner is asking is "what did we take", and a gross figure
-  // that ignores a refund answers a different one.
-  const net = (s: typeof sales[number]) => s.total - s.refundAmount
-  const cash = sales.filter((s) => s.paymentMethod === 'cash')
-  const card = sales.filter((s) => s.paymentMethod !== 'cash')
-  const sum = (xs: typeof sales) => Math.round(xs.reduce((t, s) => t + net(s), 0) * 100) / 100
+  // Totals over EVERY sale in the range (totalRows), not just the listed
+  // ones. Net of refunds, because the question an owner is asking is "what
+  // did we take", and a gross figure that ignores a refund answers a
+  // different one.
+  const all = totalRows.map((o) => ({
+    paymentMethod: o.payment_method,
+    total: Number(o.total || 0),
+    refundAmount: Number(o.refund_amount || 0),
+    tip: Number(o.tip || 0),
+    cardFee: Number(o.card_surcharge_amount || 0),
+  }))
+  const net = (s: typeof all[number]) => s.total - s.refundAmount
+  const cash = all.filter((s) => s.paymentMethod === 'cash')
+  const card = all.filter((s) => s.paymentMethod !== 'cash')
+  const sum = (xs: typeof all) => Math.round(xs.reduce((t, s) => t + net(s), 0) * 100) / 100
 
   return NextResponse.json({
     from, to,
     online,
-    count: sales.length,
-    // True when the cap was hit — the totals below cover only what was
-    // returned, so the UI must say so rather than present a partial day as
-    // the whole day.
-    truncated: sales.length >= limit,
+    count: all.length,
+    // True when the LIST hit its cap. The totals always cover every sale in
+    // the range.
+    truncated: sales.length >= limit && all.length > sales.length,
     totals: {
-      net: sum(sales),
+      net: sum(all),
       cash: sum(cash),
       card: sum(card),
       cashCount: cash.length,
       cardCount: card.length,
-      tips: Math.round(sales.reduce((t, s) => t + s.tip, 0) * 100) / 100,
+      tips: Math.round(all.reduce((t, s) => t + s.tip, 0) * 100) / 100,
       // What the CUSTOMER paid on top — the convenience fee. Named so it
       // cannot be confused with the line below it, which is the opposite
       // direction of money.
-      customerFees: Math.round(sales.reduce((t, s) => t + s.cardFee, 0) * 100) / 100,
+      customerFees: Math.round(all.reduce((t, s) => t + s.cardFee, 0) * 100) / 100,
       // What the PROCESSOR takes off the shop. Read from dd_pos_card_fees
       // rather than recomputed here: that ledger is what reconciles against
       // the deposit, and a second calculation of the same number is how the
@@ -233,7 +277,7 @@ export async function GET(req: Request) {
       // is not, and it follows the shop's configuration instead of being
       // written into the page.
       cardFlatRate: flatRate,
-      refunds: Math.round(sales.reduce((t, s) => t + s.refundAmount, 0) * 100) / 100,
+      refunds: Math.round(all.reduce((t, s) => t + s.refundAmount, 0) * 100) / 100,
     },
     sales,
   })
