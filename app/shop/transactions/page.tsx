@@ -60,6 +60,8 @@ const prettyTime = (iso: string) =>
 const prettyBrand = (b: string | null) =>
   !b ? null : b.charAt(0).toUpperCase() + b.slice(1).toLowerCase()
 
+type Online = { count: number; sales: number; earnings: number }
+
 type SquareSale = {
   id: string; at: string; tender: string
   cardBrand: string | null; cardLast4: string | null
@@ -84,6 +86,7 @@ export default function ShopTransactions() {
   const multiDay = from !== to
   const [sales, setSales] = useState<Sale[]>([])
   const [totals, setTotals] = useState<Totals | null>(null)
+  const [online, setOnline] = useState<Online | null>(null)
   const [truncated, setTruncated] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -108,6 +111,7 @@ export default function ShopTransactions() {
       if (!res.ok) throw new Error(d.error || `Error ${res.status}`)
       setSales(d.sales || [])
       setTotals(d.totals || null)
+      setOnline(d.online || null)
       setTruncated(!!d.truncated)
 
       // Fetched separately and never allowed to fail the page: the two
@@ -123,6 +127,7 @@ export default function ShopTransactions() {
       setError(e instanceof Error ? e.message : 'Could not load sales')
       setSales([])
       setTotals(null)
+      setOnline(null)
     } finally {
       setLoading(false)
     }
@@ -149,6 +154,17 @@ export default function ShopTransactions() {
   const sqDeposit = sq?.connected && sq.totals
     ? Math.round((sq.totals.card - sq.totals.fees) * 100) / 100
     : 0
+  // Everything sold, one figure: walk-in takings on every register plus
+  // DonutDash online orders (food sales net of refunds).
+  const sqOn = !!(sq?.connected && sq.totals)
+  const walkinNet = (totals?.net ?? 0) + (sqOn ? sq!.totals!.net : 0)
+  const walkinCash = (totals?.cash ?? 0) + (sqOn ? sq!.totals!.cash : 0)
+  const walkinCard = (totals?.card ?? 0) + (sqOn ? sq!.totals!.card : 0)
+  const walkinCount = (totals ? totals.cashCount + totals.cardCount : 0) + (sqOn ? sq!.totals!.cashCount + sq!.totals!.cardCount : 0)
+  const cashCount = (totals?.cashCount ?? 0) + (sqOn ? sq!.totals!.cashCount : 0)
+  const cardCount = (totals?.cardCount ?? 0) + (sqOn ? sq!.totals!.cardCount : 0)
+  const onlineSales = online?.sales ?? 0
+  const grandTotal = Math.round((walkinNet + onlineSales) * 100) / 100
   const cashInDrawer = Math.round(
     ((totals?.cash ?? 0) + (sq?.connected ? sq.totals?.cash ?? 0 : 0)) * 100,
   ) / 100
@@ -185,7 +201,8 @@ export default function ShopTransactions() {
       <h1 style={{ fontSize: 22, fontWeight: 800, margin: '0 0 4px' }}>POS sales</h1>
       <p style={{ fontSize: 13, color: '#666', margin: '0 0 16px' }}>
         Every sale rung on the shop&apos;s register, for a day or a range of days. Figures are takings —
-        what went through the till, including sales tax and the card fee — not revenue.
+        what went through the till, including sales tax and the card fee — not revenue. The total at the
+        top also adds your DonutDash online orders, so you see everything you sold in one number.
       </p>
 
       {/* Range picker. Arrows step the whole range (a day, or a week at a
@@ -264,16 +281,22 @@ export default function ShopTransactions() {
       {!loading && !error && totals && (
         <div style={{ ...card, padding: 16, marginBottom: 14, background: '#FFF0F6', borderColor: '#FFC7E0' }}>
           <div style={{ fontSize: 12, color: '#9B1B5A', fontWeight: 700, letterSpacing: 0.4 }}>
-            {sq?.connected && sq.totals ? 'BOTH REGISTERS · TAKEN' : 'WALK-IN TAKEN'}
+            TOTAL SALES · WALK-IN + ONLINE
           </div>
           <div style={{ fontSize: 34, fontWeight: 800, letterSpacing: -1 }}>
-            {money(totals.net + (sq?.connected ? sq.totals?.net ?? 0 : 0))}
+            {money(grandTotal)}
           </div>
-          {sq?.connected && sq.totals && (
-            <div style={{ fontSize: 12, color: '#666', marginTop: 4 }}>
-              DonutDash {money(totals.net)} · Square {money(sq.totals.net)}
-            </div>
-          )}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10, marginTop: 12 }}>
+            <Stat label={`Walk-in · ${walkinCount}`} value={money(walkinNet)} />
+            <Stat label={`Cash · ${cashCount}`} value={money(walkinCash)} />
+            <Stat label={`Card · ${cardCount}`} value={money(walkinCard)} />
+            <Stat label={`Online · ${online?.count ?? 0}`} value={money(onlineSales)} />
+          </div>
+          <div style={{ fontSize: 12, color: '#666', marginTop: 8 }}>
+            Walk-in is cash + card{sqOn ? ` (DonutDash ${money(totals.net)} · Square ${money(sq!.totals!.net)})` : ''}, including tax and card fees.
+            {' '}Online is DonutDash delivery and pickup food sales after refunds
+            {online && online.count > 0 ? ` — you receive ${money(online.earnings)} after commission, in your DonutDash payout` : ''}.
+          </div>
 
           {/* What actually reaches the bank, which is not what was taken.
               Card money less the processor's cut; cash is excluded because
@@ -307,7 +330,7 @@ export default function ShopTransactions() {
 
       {!loading && !error && totals && (
         <>
-          <SectionHead title="DonutDash POS" count={sales.length} />
+          <SectionHead title="DonutDash POS" count={totals.cashCount + totals.cardCount} />
           {/* Net, not gross — a refunded sale should not read as money kept. */}
           <div style={{ ...card, padding: 16, marginBottom: 14 }}>
             <div style={{ fontSize: 12, color: '#666', fontWeight: 700, letterSpacing: 0.4 }}>TAKEN  ·  INCL. TAX &amp; FEES</div>
@@ -371,7 +394,7 @@ export default function ShopTransactions() {
 
           {truncated && (
             <p style={{ fontSize: 12, color: '#B54708', background: '#FFFAEB', border: '1px solid #FEDF89', borderRadius: 8, padding: '8px 10px', margin: '0 0 12px' }}>
-              Showing the most recent {sales.length} sales for {multiDay ? 'these days' : 'this day'} — the totals above cover only these.
+              The list shows the most recent {sales.length} of {totals.cashCount + totals.cardCount} sales for {multiDay ? 'these days' : 'this day'}. The totals above include every sale.
             </p>
           )}
 
@@ -475,7 +498,7 @@ export default function ShopTransactions() {
         <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 2px' }}>POS sales — {prettyRange(from, to)}</h2>
         <p style={{ fontSize: 11, color: '#444', margin: '0 0 12px' }}>
           Takings: what went through the till, including sales tax and the card fee. Not revenue.
-          {truncated ? ' Partial — the list was truncated.' : ''}
+          {truncated ? ` The sale list below shows the most recent ${sales.length}; the totals include every sale.` : ''}
         </p>
 
         {totals && (
@@ -485,13 +508,16 @@ export default function ShopTransactions() {
               {sq?.connected && sq.totals ? (
                 <tr><td style={ptLabel}>Taken — Square ({sq.totals.cashCount + sq.totals.cardCount} sales)</td><td style={ptNum}>{money(sq.totals.net)}</td></tr>
               ) : null}
-              <tr><td style={{ ...ptLabel, fontWeight: 800 }}>Total taken</td><td style={{ ...ptNum, fontWeight: 800 }}>{money(totals.net + (sq?.connected ? sq.totals?.net ?? 0 : 0))}</td></tr>
+              <tr><td style={{ ...ptLabel, fontWeight: 800 }}>Walk-in taken</td><td style={{ ...ptNum, fontWeight: 800 }}>{money(walkinNet)}</td></tr>
               <tr><td style={ptLabel}>Cash ({totals.cashCount + (sq?.connected ? sq.totals?.cashCount ?? 0 : 0)})</td><td style={ptNum}>{money(totals.cash + (sq?.connected ? sq.totals?.cash ?? 0 : 0))}</td></tr>
               <tr><td style={ptLabel}>Card ({totals.cardCount + (sq?.connected ? sq.totals?.cardCount ?? 0 : 0)})</td><td style={ptNum}>{money(totals.card + (sq?.connected ? sq.totals?.card ?? 0 : 0))}</td></tr>
               <tr><td style={ptLabel}>Tips</td><td style={ptNum}>{money(totals.tips + (sq?.connected ? sq.totals?.tips ?? 0 : 0))}</td></tr>
               {totals.refunds > 0 ? <tr><td style={ptLabel}>Refunds</td><td style={ptNum}>-{money(totals.refunds)}</td></tr> : null}
+              <tr><td style={ptLabel}>Online — DonutDash delivery &amp; pickup ({online?.count ?? 0} orders, food sales after refunds)</td><td style={ptNum}>{money(onlineSales)}</td></tr>
+              <tr><td style={{ ...ptLabel, fontWeight: 800 }}>Total sales (walk-in + online)</td><td style={{ ...ptNum, fontWeight: 800 }}>{money(grandTotal)}</td></tr>
               <tr><td style={{ ...ptLabel, fontWeight: 800 }}>Expected in the bank</td><td style={{ ...ptNum, fontWeight: 800 }}>{money(ddDeposit + sqDeposit)}</td></tr>
               {cashInDrawer > 0 ? <tr><td style={ptLabel}>Cash stays in the drawer</td><td style={ptNum}>{money(cashInDrawer)}</td></tr> : null}
+              {online && online.count > 0 ? <tr><td style={ptLabel}>Online — paid to you by DonutDash after commission</td><td style={ptNum}>{money(online.earnings)}</td></tr> : null}
             </tbody>
           </table>
         )}
