@@ -26,6 +26,9 @@ export default function SignupPage() {
     rolePresetParam === 'customer' || rolePresetParam === 'driver' || rolePresetParam === 'shop_owner'
       ? rolePresetParam
       : null
+  // Arrived from /ambassador: an ambassador is a regular (customer) account
+  // that then applies, so skip the role picker and say what happens next.
+  const forAmbassador = !!nextPath && !claimShopId && !rolePreset
 
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -176,7 +179,7 @@ export default function SignupPage() {
         email,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          emailRedirectTo: `${window.location.origin}/auth/callback${nextPath ? `?next=${encodeURIComponent(nextPath)}` : ''}`,
           data: {
             name,
             phone: phone || null,
@@ -326,7 +329,9 @@ export default function SignupPage() {
           <p style={{ color: '#888', fontSize: '0.9rem', marginTop: '0.35rem' }}>
             {claimShopId
               ? 'Create your shop owner account to finish claiming'
-              : 'Join DonutDash today'}
+              : forAmbassador
+                ? 'Step 1 of 2: create your account. Next, you’ll fill in your ambassador application.'
+                : 'Join DonutDash today'}
           </p>
         </div>
 
@@ -536,6 +541,21 @@ export default function SignupPage() {
                 <div style={{ fontWeight: 700, color: '#FF1493' }}>Signing up as Shop Owner</div>
                 <div style={{ fontSize: '0.75rem', color: '#666', marginTop: '2px' }}>
                   Required to claim and manage a donut shop
+                </div>
+              </div>
+            </div>
+          ) : forAmbassador ? (
+            <div style={{
+              display: 'flex', alignItems: 'center', gap: '0.5rem',
+              padding: '0.75rem', borderRadius: '10px',
+              background: '#FFF0F5', border: '2px solid #FF1493',
+              color: '#1A1A2E',
+            }}>
+              <span style={{ fontSize: '1.1rem' }}>🤝</span>
+              <div>
+                <div style={{ fontWeight: 700, color: '#FF1493' }}>Signing up to become an Ambassador</div>
+                <div style={{ fontSize: '0.75rem', color: '#666', marginTop: '2px' }}>
+                  You can also order donuts with this account
                 </div>
               </div>
             </div>
