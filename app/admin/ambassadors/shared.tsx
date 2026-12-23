@@ -68,5 +68,5 @@ export async function api<T = unknown>(url: string, init?: RequestInit & { json?
 
 export const KIND_LABEL: Record<string, string> = {
   first_order: 'First order', repeat_order: 'Repeat order', merchant_active: 'New merchant',
-  merchant_pos_paid: 'POS merchant', level_bonus: 'Level bonus', clawback: 'Clawback', adjustment: 'Adjustment',
+  merchant_pos_paid: 'POS merchant', level_bonus: 'Level bonus', challenge_bonus: 'Challenge bonus', clawback: 'Clawback', adjustment: 'Adjustment',
 }

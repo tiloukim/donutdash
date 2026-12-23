@@ -10,6 +10,7 @@ export type Svc = ReturnType<typeof createServiceClient>
 export const REF_COOKIE = 'dd_amb_ref'          // httpOnly: the code itself
 export const REF_PENDING_COOKIE = 'dd_amb_pending' // readable flag: "try to apply after sign-in"
 export const VISITOR_COOKIE = 'dd_amb_vid'
+export const CHANNEL_COOKIE = 'dd_amb_ch'    // httpOnly: share channel of the last ambassador link (?s=)
 export const REF_COOKIE_MAX_AGE = 30 * 24 * 3600
 
 export interface DdUser {
@@ -70,4 +71,16 @@ export function dbMessage(err: { message?: string } | null | undefined, fallback
   const m = err?.message ?? ''
   const hit = /AMB_[A-Z]+: (.+)$/.exec(m)
   return hit ? hit[1] : fallback
+}
+
+/**
+ * Record which share channel brought a customer in, once their attribution
+ * exists. Best-effort: never fails the caller.
+ */
+export async function tagAttributionChannel(svc: Svc, customerId: string, channel: string | null | undefined): Promise<void> {
+  if (!channel) return
+  const { error } = await svc.from('dd_referral_attributions')
+    .update({ channel })
+    .eq('subject_type', 'customer').eq('customer_id', customerId).is('channel', null)
+  if (error) console.warn('[ambassador] channel tag failed', error.message)
 }

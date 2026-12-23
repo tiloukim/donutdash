@@ -14,18 +14,24 @@ import PayoutsTab from './PayoutsTab'
 import RulesTab from './RulesTab'
 import CampaignsTab from './CampaignsTab'
 import AuditTab from './AuditTab'
+import OverviewTab from './OverviewTab'
+import ReviewTab from './ReviewTab'
+import EngageTab from './EngageTab'
 
 const TABS = [
+  { key: 'overview', label: 'Overview' },
   { key: 'ambassadors', label: 'Ambassadors' },
+  { key: 'review', label: 'Review', money: true },
   { key: 'payouts', label: 'Payouts', money: true },
-  { key: 'rules', label: 'Commission rules' },
+  { key: 'engage', label: 'Challenges & news' },
+  { key: 'rules', label: 'Rules & settings' },
   { key: 'campaigns', label: 'Campaigns' },
   { key: 'audit', label: 'Audit history' },
 ] as const
 type TabKey = (typeof TABS)[number]['key']
 
 export default function AdminAmbassadorsPage() {
-  const [tab, setTab] = useState<TabKey>('ambassadors')
+  const [tab, setTab] = useState<TabKey>('overview')
   const [access, setAccess] = useState<{ view: boolean; money: boolean } | null>(null)
   const [error, setError] = useState('')
 
@@ -55,7 +61,10 @@ export default function AdminAmbassadorsPage() {
           </button>
         ))}
       </div>
+      {tab === 'overview' && <OverviewTab />}
       {tab === 'ambassadors' && <AmbassadorsTab money={access.money} />}
+      {tab === 'review' && access.money && <ReviewTab />}
+      {tab === 'engage' && <EngageTab />}
       {tab === 'payouts' && access.money && <PayoutsTab />}
       {tab === 'rules' && <RulesTab money={access.money} />}
       {tab === 'campaigns' && <CampaignsTab />}

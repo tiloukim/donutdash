@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { normalizeCode, isValidCodeFormat, isFinalAttributionReason, ATTRIBUTION_REASON_MESSAGE } from '@/lib/ambassador/core'
-import { currentUser, REF_COOKIE, REF_PENDING_COOKIE } from '@/lib/ambassador/server'
+import { currentUser, tagAttributionChannel, REF_COOKIE, REF_PENDING_COOKIE, CHANNEL_COOKIE } from '@/lib/ambassador/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,6 +30,7 @@ export async function POST(req: NextRequest) {
   const clear = (res: NextResponse) => {
     res.cookies.set(REF_COOKIE, '', { path: '/', maxAge: 0 })
     res.cookies.set(REF_PENDING_COOKIE, '', { path: '/', maxAge: 0 })
+    res.cookies.set(CHANNEL_COOKIE, '', { path: '/', maxAge: 0 })
     return res
   }
 
@@ -45,6 +46,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Could not apply the code right now.' }, { status: 500 })
   }
   const result = data as { ok: boolean; reason: string }
+  if (result.reason === 'attributed' && !fromBody) {
+    await tagAttributionChannel(ctx.svc, ctx.user.id, req.cookies.get(CHANNEL_COOKIE)?.value)
+  }
   const res = NextResponse.json({ ok: result.ok, reason: result.reason, message: ATTRIBUTION_REASON_MESSAGE[result.reason] ?? '' })
   return isFinalAttributionReason(result.reason) ? clear(res) : res
 }

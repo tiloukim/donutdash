@@ -146,6 +146,7 @@ const T = {
   'kind.merchant_active': { en: 'New shop', km: 'ហាងថ្មី' },
   'kind.merchant_pos_paid': { en: 'POS shop', km: 'ហាងប្រើ POS' },
   'kind.level_bonus': { en: 'Level bonus', km: 'ប្រាក់រង្វាន់កម្រិត' },
+  'kind.challenge_bonus': { en: 'Challenge bonus', km: 'ប្រាក់រង្វាន់បញ្ហាប្រឈម' },
   'kind.clawback': { en: 'Refund reversal', km: 'ការដកវិញដោយសារសងប្រាក់' },
   'kind.adjustment': { en: 'Adjustment', km: 'ការកែតម្រូវ' },
 
@@ -158,6 +159,132 @@ const T = {
   'payouts.saved': { en: 'Saved', km: 'បានរក្សាទុក' },
   'payouts.status.approved': { en: 'Processing', km: 'កំពុងដំណើរការ' },
   'payouts.status.paid': { en: 'Paid', km: 'បានបើក' },
+
+  'common.save': { en: 'Save', km: 'រក្សាទុក' },
+
+  // Tabs
+  'tab.overview': { en: 'Overview', km: 'ទិដ្ឋភាពទូទៅ' },
+  'tab.share': { en: 'Share', km: 'ចែករំលែក' },
+  'tab.referrals': { en: 'My referrals', km: 'អ្នកដែលខ្ញុំណែនាំ' },
+  'tab.earnings': { en: 'Earnings', km: 'ប្រាក់ចំណូល' },
+  'tab.settings': { en: 'Settings', km: 'ការកំណត់' },
+
+  // Getting started
+  'check.title': { en: 'Getting started', km: 'ចាប់ផ្ដើម' },
+  'check.agreement': { en: 'Accept the ambassador agreement', km: 'ទទួលយកកិច្ចព្រមព្រៀងឯកអគ្គរដ្ឋទូត' },
+  'check.w9': { en: 'Submit your W-9', km: 'ដាក់ស្នើទម្រង់ W-9' },
+  'check.payout': { en: 'Choose how you get paid', km: 'ជ្រើសរើសវិធីទទួលប្រាក់' },
+  'check.code': { en: 'Pick your own code (optional)', km: 'ជ្រើសរើសកូដផ្ទាល់ខ្លួន (ស្រេចចិត្ត)' },
+  'check.share': { en: 'Share your link for the first time', km: 'ចែករំលែកតំណរបស់អ្នកជាលើកដំបូង' },
+  'check.first': { en: 'Get your first new customer', km: 'ទទួលបានអតិថិជនថ្មីដំបូង' },
+  'check.done': { en: 'All set — keep sharing!', km: 'រួចរាល់ — បន្តចែករំលែក!' },
+
+  // Activity & news
+  'news.title': { en: 'News from DonutDash', km: 'ព័ត៌មានពី DonutDash' },
+  'activity.title': { en: 'Recent activity', km: 'សកម្មភាពថ្មីៗ' },
+  'activity.none': { en: 'Nothing yet — share your link to get started.', km: 'មិនទាន់មានទេ — ចែករំលែកតំណរបស់អ្នកដើម្បីចាប់ផ្ដើម។' },
+
+  // Performance
+  'perf.title': { en: 'Last 12 weeks', km: '១២ សប្ដាហ៍ចុងក្រោយ' },
+  'perf.clicks': { en: 'Clicks', km: 'ការចុច' },
+  'perf.customers': { en: 'New customers', km: 'អតិថិជនថ្មី' },
+  'perf.earned': { en: 'Earned', km: 'រកបាន' },
+  'funnel.title': { en: 'From click to order', km: 'ពីការចុចដល់ការបញ្ជាទិញ' },
+  'funnel.clicks': { en: 'Link clicks', km: 'ការចុចតំណ' },
+  'funnel.visitors': { en: 'Unique visitors', km: 'អ្នកទស្សនាផ្សេងៗគ្នា' },
+  'funnel.signedUp': { en: 'Signed up with your code', km: 'បានចុះឈ្មោះជាមួយកូដរបស់អ្នក' },
+  'funnel.ordered': { en: 'Placed a first order', km: 'បានបញ្ជាទិញលើកដំបូង' },
+  'channels.title': { en: 'Where your customers come from', km: 'អតិថិជនរបស់អ្នកមកពីណា' },
+  'channels.channel': { en: 'Channel', km: 'បណ្ដាញ' },
+  'channels.none': { en: 'Share with the buttons above and each platform shows up here.', km: 'ចែករំលែកដោយប្រើប៊ូតុងខាងលើ ហើយវេទិកានីមួយៗនឹងបង្ហាញនៅទីនេះ។' },
+
+  // Challenges & leaderboard
+  'chal.title': { en: 'Challenges & bonuses', km: 'បញ្ហាប្រឈម និងប្រាក់រង្វាន់' },
+  'chal.reward': { en: '{amount} bonus', km: 'ប្រាក់រង្វាន់ {amount}' },
+  'chal.ends': { en: 'Ends {date}', km: 'បញ្ចប់ {date}' },
+  'chal.starts': { en: 'Starts {date}', km: 'ចាប់ផ្ដើម {date}' },
+  'chal.lifetime': { en: 'Milestone', km: 'ចំណុចសំខាន់' },
+  'chal.done': { en: 'Completed ✓', km: 'បានបញ្ចប់ ✓' },
+  'chal.metric.first_orders': { en: 'new customers', km: 'អតិថិជនថ្មី' },
+  'chal.metric.new_merchants': { en: 'new shops', km: 'ហាងថ្មី' },
+  'chal.metric.completed_orders': { en: 'referred orders', km: 'ការបញ្ជាទិញដែលបានណែនាំ' },
+  'board.title': { en: 'This month’s top ambassadors', km: 'ឯកអគ្គរដ្ឋទូតល្អបំផុតប្រចាំខែនេះ' },
+  'board.you': { en: 'You', km: 'អ្នក' },
+  'board.rank': { en: 'You are #{rank} this month.', km: 'អ្នកស្ថិតនៅលេខ #{rank} ក្នុងខែនេះ។' },
+  'board.noRank': { en: 'Get your first new customer this month to join the ranking.', km: 'ទទួលបានអតិថិជនថ្មីដំបូងក្នុងខែនេះ ដើម្បីចូលរួមការចាត់ថ្នាក់។' },
+  'board.empty': { en: 'No one has joined the leaderboard yet this month.', km: 'មិនទាន់មាននរណាម្នាក់ចូលរួមតារាងចំណាត់ថ្នាក់ក្នុងខែនេះទេ។' },
+  'board.optIn': { en: 'Show me on the leaderboard (first name and initial only)', km: 'បង្ហាញខ្ញុំនៅលើតារាងចំណាត់ថ្នាក់ (តែនាមខ្លួន និងអក្សរដំបូងប៉ុណ្ណោះ)' },
+
+  // Share extras
+  'vanity.title': { en: 'Your own code', km: 'កូដផ្ទាល់ខ្លួនរបស់អ្នក' },
+  'vanity.hint': { en: '4–20 letters or numbers, like MARIA or TYLERDONUTS. Your old code keeps working.', km: 'អក្សរ ឬលេខ ៤–២០ ដូចជា MARIA ឬ TYLERDONUTS។ កូដចាស់របស់អ្នកនៅតែដំណើរការ។' },
+  'vanity.save': { en: 'Save code', km: 'រក្សាទុកកូដ' },
+  'vanity.saved': { en: 'Your new code is {code}.', km: 'កូដថ្មីរបស់អ្នកគឺ {code}។' },
+  'invite.title': { en: 'Personal note on your invite', km: 'កំណត់ចំណាំផ្ទាល់ខ្លួនលើការអញ្ជើញរបស់អ្នក' },
+  'invite.hint': { en: 'Shown to people who open your link. No links, up to 200 characters.', km: 'បង្ហាញដល់អ្នកដែលបើកតំណរបស់អ្នក។ គ្មានតំណ រហូតដល់ ២០០ តួអក្សរ។' },
+  'invite.placeholder': { en: 'The maple bars from Daylight Donuts are the best in town!', km: 'នំដូណាត់នៅហាងនេះឆ្ងាញ់បំផុតក្នុងទីក្រុង!' },
+  'flyer.title': { en: 'Printable flyers', km: 'ខិត្តប័ណ្ណសម្រាប់បោះពុម្ព' },
+  'flyer.hint': { en: 'Post them at work, school, church or community boards. Scans count as their own channel.', km: 'បិទវានៅកន្លែងធ្វើការ សាលា វត្ត ឬក្ដារព័ត៌មានសហគមន៍។ ការស្កែនរាប់ជាបណ្ដាញដាច់ដោយឡែក។' },
+  'flyer.customers': { en: 'Customer flyer', km: 'ខិត្តប័ណ្ណសម្រាប់អតិថិជន' },
+  'flyer.shops': { en: 'Shop owner flyer', km: 'ខិត្តប័ណ្ណសម្រាប់ម្ចាស់ហាង' },
+
+  // Referrals
+  'refs.customers': { en: 'Customers', km: 'អតិថិជន' },
+  'refs.shops': { en: 'Shops', km: 'ហាង' },
+  'refs.joined': { en: 'Joined', km: 'បានចូលរួម' },
+  'refs.status': { en: 'Status', km: 'ស្ថានភាព' },
+  'refs.orders': { en: 'Orders', km: 'ការបញ្ជាទិញ' },
+  'refs.earned': { en: 'You earned', km: 'អ្នករកបាន' },
+  'refs.waiting': { en: 'Waiting for first order', km: 'កំពុងរង់ចាំការបញ្ជាទិញលើកដំបូង' },
+  'refs.ordered': { en: 'Ordered', km: 'បានបញ្ជាទិញ' },
+  'refs.shopWaiting': { en: 'Waiting for first online order', km: 'កំពុងរង់ចាំការបញ្ជាទិញតាមអនឡាញលើកដំបូង' },
+  'refs.shopActive': { en: 'Active', km: 'សកម្ម' },
+  'refs.shopInactive': { en: 'Not active', km: 'មិនសកម្ម' },
+  'refs.none': { en: 'No one yet. When someone signs up or orders with your code, they show up here.', km: 'មិនទាន់មានទេ។ នៅពេលនរណាម្នាក់ចុះឈ្មោះ ឬបញ្ជាទិញជាមួយកូដរបស់អ្នក ពួកគេនឹងបង្ហាញនៅទីនេះ។' },
+  'refs.privacy': { en: 'For privacy we only show first names and initials.', km: 'ដើម្បីភាពឯកជន យើងបង្ហាញតែនាមខ្លួន និងអក្សរដំបូងប៉ុណ្ណោះ។' },
+
+  // Payout request
+  'payreq.title': { en: 'Get paid', km: 'ទទួលប្រាក់' },
+  'payreq.ready': { en: '{amount} is ready to pay.', km: '{amount} រួចរាល់សម្រាប់ការទូទាត់។' },
+  'payreq.min': { en: 'Payouts start at {amount}. You have {have} available.', km: 'ការទូទាត់ចាប់ផ្ដើមពី {amount}។ អ្នកមាន {have} អាចទូទាត់បាន។' },
+  'payreq.button': { en: 'Request payout', km: 'ស្នើសុំការទូទាត់' },
+  'payreq.requested': { en: 'Requested {date}. We’ll pay you soon.', km: 'បានស្នើសុំ {date}។ យើងនឹងទូទាត់ជូនអ្នកឆាប់ៗ។' },
+  'payreq.missing': { en: 'Before we can pay you: {items}.', km: 'មុនពេលយើងអាចទូទាត់ជូនអ្នក៖ {items}។' },
+
+  // Settings
+  'set.notifications': { en: 'Notifications', km: 'ការជូនដំណឹង' },
+  'set.email': { en: 'Email me about new commissions, bonuses and news', km: 'ផ្ញើអ៊ីមែលមកខ្ញុំអំពីកម្រៃជើងសារថ្មី ប្រាក់រង្វាន់ និងព័ត៌មាន' },
+  'set.push': { en: 'Send push notifications to my devices', km: 'ផ្ញើការជូនដំណឹងទៅឧបករណ៍របស់ខ្ញុំ' },
+  'set.emailNote': { en: 'We always email you about your application and payouts.', km: 'យើងតែងតែផ្ញើអ៊ីមែលអំពីពាក្យសុំ និងការទូទាត់របស់អ្នក។' },
+  'set.saved': { en: 'Saved', km: 'បានរក្សាទុក' },
+  'set.leave': { en: 'Leave the program', km: 'ចាកចេញពីកម្មវិធី' },
+  'set.leaveHint': { en: 'Your link stops working. Money you have already earned is still paid.', km: 'តំណរបស់អ្នកនឹងឈប់ដំណើរការ។ ប្រាក់ដែលអ្នករកបានរួចនៅតែត្រូវបានទូទាត់។' },
+  'set.leaveConfirm': { en: 'Yes, leave the program', km: 'បាទ/ចាស ចាកចេញពីកម្មវិធី' },
+
+  // FAQ
+  'faq.title': { en: 'Tips & questions', km: 'គន្លឹះ និងសំណួរ' },
+  'faq.q1': { en: 'When do I get paid?', km: 'តើខ្ញុំទទួលប្រាក់នៅពេលណា?' },
+  'faq.a1': { en: 'Each commission waits a short pending period (in case the order is refunded), then becomes available. Once you reach the minimum, request a payout or wait for our regular payout run.', km: 'កម្រៃជើងសារនីមួយៗរង់ចាំរយៈពេលខ្លីមួយ (ក្រែងការបញ្ជាទិញត្រូវបានសងប្រាក់វិញ) បន្ទាប់មកអាចទូទាត់បាន។ នៅពេលអ្នកឈានដល់ចំនួនអប្បបរមា សូមស្នើសុំការទូទាត់ ឬរង់ចាំការទូទាត់ធម្មតារបស់យើង។' },
+  'faq.q2': { en: 'Who counts as a new customer?', km: 'តើនរណាត្រូវបានរាប់ជាអតិថិជនថ្មី?' },
+  'faq.a2': { en: 'Someone who has never ordered on DonutDash before, uses your link or code, and completes an order above the minimum. Your own orders, people at your address or using your card don’t count.', km: 'អ្នកដែលមិនធ្លាប់បញ្ជាទិញលើ DonutDash ពីមុន ប្រើតំណ ឬកូដរបស់អ្នក ហើយបញ្ចប់ការបញ្ជាទិញលើសពីចំនួនអប្បបរមា។ ការបញ្ជាទិញរបស់អ្នកផ្ទាល់ អ្នកនៅអាសយដ្ឋានរបស់អ្នក ឬប្រើកាតរបស់អ្នកមិនរាប់ទេ។' },
+  'faq.q3': { en: 'What works best?', km: 'តើអ្វីដែលមានប្រសិទ្ធភាពបំផុត?' },
+  'faq.a3': { en: 'Personal recommendations: a photo of your order with your link, a flyer at work, telling a local shop owner about DonutDash. Always say you earn a reward.', km: 'ការណែនាំផ្ទាល់ខ្លួន៖ រូបថតនៃការបញ្ជាទិញរបស់អ្នកជាមួយតំណរបស់អ្នក ខិត្តប័ណ្ណនៅកន្លែងធ្វើការ ការប្រាប់ម្ចាស់ហាងក្នុងតំបន់អំពី DonutDash។ ត្រូវប្រាប់ជានិច្ចថាអ្នកទទួលបានរង្វាន់។' },
+  'faq.q4': { en: 'Why is a commission “in review”?', km: 'ហេតុអ្វីបានជាកម្រៃជើងសារ «កំពុងពិនិត្យ»?' },
+  'faq.a4': { en: 'Some orders are checked by our team before paying — for example if many arrive at once. Most are released within a few days.', km: 'ការបញ្ជាទិញខ្លះត្រូវបានពិនិត្យដោយក្រុមរបស់យើងមុនពេលទូទាត់ — ឧទាហរណ៍ ប្រសិនបើមានច្រើនមកដល់ក្នុងពេលតែមួយ។ ភាគច្រើនត្រូវបានដោះលែងក្នុងរយៈពេលពីរបីថ្ងៃ។' },
+  'faq.contact': { en: 'Other questions? Call (430) 999-0168 or visit Help.', km: 'មានសំណួរផ្សេងទៀត? ហៅទូរសព្ទ (430) 999-0168 ឬចូលទៅកាន់ជំនួយ។' },
+
+  // Notification feed lines
+  'notif.application_received': { en: 'Application received', km: 'បានទទួលពាក្យសុំ' },
+  'notif.approved': { en: 'You were approved 🎉', km: 'អ្នកត្រូវបានអនុម័ត 🎉' },
+  'notif.rejected': { en: 'Application not approved', km: 'ពាក្យសុំមិនត្រូវបានអនុម័ត' },
+  'notif.suspended': { en: 'Account paused', km: 'គណនីត្រូវបានផ្អាក' },
+  'notif.commission': { en: 'You earned {amount}', km: 'អ្នករកបាន {amount}' },
+  'notif.payout_paid': { en: 'Payout sent: {amount}', km: 'បានផ្ញើការទូទាត់៖ {amount}' },
+  'notif.level_up': { en: 'Reached {level}', km: 'ឈានដល់ {level}' },
+  'notif.challenge_completed': { en: 'Challenge bonus: {amount}', km: 'ប្រាក់រង្វាន់បញ្ហាប្រឈម៖ {amount}' },
+  'notif.held': { en: '{amount} commission in review', km: 'កម្រៃជើងសារ {amount} កំពុងពិនិត្យ' },
+  'notif.announcement': { en: '{title}', km: '{title}' },
+  'ledger.inReview': { en: 'In review', km: 'កំពុងពិនិត្យ' },
 
   // Shared states
   'state.loading': { en: 'Loading…', km: 'កំពុងផ្ទុក…' },

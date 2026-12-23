@@ -9,9 +9,10 @@ and record payouts made outside DonutDash.
 | Path | Who | What |
 | --- | --- | --- |
 | `/ambassador` | everyone | Program explainer, live rates and levels, application form, application status (EN / ខ្មែរ) |
-| `/ambassador/dashboard` | approved ambassadors | Link, QR code, share buttons, stats, level, earnings, payouts, payout preference, materials |
+| `/ambassador/dashboard` | approved ambassadors | Tabs: **Overview** (setup checklist, news, level, stats, weekly chart, funnel, challenges, leaderboard, activity) · **Share** (link, QR, share buttons tagged by channel, custom code, invite note, printable flyers, channel results, materials) · **Referrals** (who joined and ordered, masked names) · **Earnings** (request payout, ledger, payouts, W-9) · **Settings** (email/push, leave the program, FAQ) |
+| `/r/<CODE>/flyer` | anyone | Printable flyer with a QR code (`?for=shop` for shop owners), tagged `s=flyer` |
 | `/r/<CODE>` | visitors | Ambassador codes → `/api/ambassador/track` (click + 30-day cookie) → ordering page. `?for=shop` → shop signup with the code. Driver (`DRV…`) and shop (`SHOP…`) codes keep their existing landing page. |
-| `/admin/ambassadors` | admin, managers granted in Role Access | Applications, search/filter, performance, codes, merchants, rules, levels, campaigns, payouts, CSV export, audit |
+| `/admin/ambassadors` | admin, managers granted in Role Access | Overview (KPIs, cost per new customer, top ambassadors, channels, campaigns, trend) · Ambassadors (bulk approve/reject, territory and tags, bonus/deduction, forfeit, primary code) · Review (fraud holds) · Payouts (minimum, requests, bulk create, payout sheet) · Challenges & news · Rules & settings · Campaigns · Audit |
 
 ## Setup
 
@@ -19,7 +20,8 @@ and record payouts made outside DonutDash.
    `supabase/ambassador/0001_ambassador_platform.sql`. It is idempotent and wrapped in a
    transaction. It needs `dd_orders.order_type`, `fulfillment_type`, `promo_discount`,
    `refund_amount` and `short_code`, and `dd_shops.pos_enabled`, which earlier migrations added.
-   Nothing applies it automatically.
+   Then run `supabase/ambassador/0002_ambassador_growth.sql` (same rules: idempotent, one
+   transaction, needs 0001). Nothing applies either automatically.
 2. **Environment variables.** Nothing new is required. Optional:
 
    ```bash
@@ -27,7 +29,8 @@ and record payouts made outside DonutDash.
    AMBASSADOR_IP_SALT=change-me-to-a-random-string
    # Public base URL used in ambassadors' referral links. Defaults to the request origin.
    NEXT_PUBLIC_SITE_URL=https://donutdash.app
-   # Already used by the other crons; /api/cron/ambassador-release requires it.
+   # Already used by the other crons; /api/cron/ambassador-release and
+   # /api/cron/ambassador-notify (every 10 minutes) require it.
    CRON_SECRET=...
    ```
 
@@ -35,7 +38,32 @@ and record payouts made outside DonutDash.
 3. **Give managers access** (optional). New admin pages start admin-only. In `/admin/access-matrix`,
    tick `/admin/ambassadors` for the manager roles that should see it. Rules, payouts,
    POS confirmations and exports also require admin or general manager.
-4. **Review the defaults** in Admin → Ambassadors → Commission rules.
+4. **Review the defaults** in Admin → Ambassadors → Rules & settings (rates, levels and the
+   program settings below).
+
+## Growth features (0002)
+
+| Feature | How it works |
+| --- | --- |
+| Fraud holds | A first or repeat order commission is **held** when the order used a card the ambassador has used, was delivered to the ambassador's own address, or the ambassador got more than `ambassador_velocity_limit` new customers in 24 hours. Held money is never released or paid until an admin approves it (Review tab). Rejecting reverses it. |
+| Custom codes | Ambassadors pick their own code once every `ambassador_vanity_cooldown_days`. Old codes keep working. DRV/SHOP/AMB prefixes, reserved words, the welcome promo code and codes used by any other referral program are refused. |
+| Channel tracking | Links carry `?s=whatsapp|facebook|x|telegram|sms|email|qr|flyer|…`. The click and the customer's attribution keep the channel, so ambassadors and admins see which channels bring customers who order. |
+| Challenges | Admins create time-boxed challenges or lifetime milestones (new customers, new shops or referred orders → bonus). The notify cron awards each one once per ambassador, as a `challenge_bonus` with `ambassador_bonus_pending_days`. |
+| Leaderboard | This month's top ambassadors by new customers, opt-in only, shown as "Maria C.". Everyone sees their own rank. Admins can turn it off. |
+| Notifications | Database triggers queue events in `dd_ambassador_notifications`. `/api/cron/ambassador-notify` sends them by email (Resend) and push, in the ambassador's language. Application, approval, rejection, suspension and payout emails always go. The rest respect the ambassador's settings. Commissions are batched into one message. |
+| Announcements | Shown on every approved ambassador's dashboard and pushed. Optionally emailed. |
+| Money tools | Bonus or deduction (`dd_amb_adjust`, reason required, idempotent), forfeit all unpaid commissions (optionally on suspension), minimum payout, ambassador payout requests, bulk payout creation, a payout sheet CSV. |
+| Analytics | Weekly chart, funnel and channels per ambassador. Program overview with referred sales, commissions, cost per new customer, top ambassadors, campaigns and a weekly trend. |
+
+Program settings (`dd_platform_settings`, edited in Rules & settings):
+
+| Key | Default |
+| --- | --- |
+| `ambassador_min_payout_cents` | 2500 ($25) |
+| `ambassador_velocity_limit` | 10 new customers / 24 h |
+| `ambassador_vanity_cooldown_days` | 30 |
+| `ambassador_bonus_pending_days` | 14 |
+| `ambassador_leaderboard_enabled` | true |
 
 ## Default rules (all editable)
 
@@ -78,11 +106,16 @@ The min-order, pending-period and window defaults are suggestions, not decided p
 
 Payouts are manual. Nothing sends money.
 
-1. **Ready to pay** lists available commissions. **Create payout** locks them into one payout
-   record. The click carries an idempotency key, so a double click creates one payout.
+1. **Ready to pay** lists available commissions, marks ambassadors who asked to be paid, and
+   shows what blocks a payout (W-9, agreement, payout details). **Create payout** locks them into
+   one payout record. The click carries an idempotency key, so a double click creates one payout.
+   Below the minimum it asks first. **Create all eligible payouts** does this for everyone at or
+   above the minimum.
+   Held (fraud review) commissions are never included.
 2. Pay the ambassador outside DonutDash (Zelle, PayPal, check).
 3. **Mark paid** with the transaction reference, or **Cancel**, which returns the commissions
-   to the pool.
+   to the pool. **Payout sheet** downloads every open payout with name, method, where to send it
+   and the amount, for paying by hand or a bulk upload to your bank or PayPal. Uploading is up to you.
 
 `lib/ambassador/payouts.ts` holds a `PayoutProvider` interface. The Stripe Connect provider
 refuses until it is implemented. That file explains where a transfer and webhook would go.
@@ -119,7 +152,9 @@ refuses until it is implemented. That file explains where a transfer and webhook
 - RLS lets an ambassador read only their own application, codes, ledger and payouts.
   `admin_notes` is hidden by column grants. Clients can write nothing. Events, attributions and
   the audit log are service-role only.
-- Ambassadors never see customer names or contact details, only that an order earned.
+- Ambassadors never see customer contact details. In the Referrals tab, customers appear as
+  first name plus last initial ("Maria C."), with the date they joined and whether they ordered.
+- Territory, tags and admin notes are admin-only (no column grant).
 - Visitor IPs are stored hashed. Click counting is rate-limited per IP and code.
 
 ## Tests

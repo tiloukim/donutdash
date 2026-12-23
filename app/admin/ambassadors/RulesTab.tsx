@@ -158,6 +158,65 @@ export default function RulesTab({ money: canEdit }: { money: boolean }) {
       </section>
 
       {canEdit && <div><button type="button" disabled={busy} onClick={save} style={btn('primary', busy)}>{busy ? 'Saving…' : 'Save rules and levels'}</button></div>}
+
+      <ProgramSettings canEdit={canEdit} />
     </div>
+  )
+}
+
+type SettingDef = { label: string; kind: 'cents' | 'int' | 'bool'; def: number | boolean; min?: number; max?: number }
+
+/** Program-wide knobs stored in dd_platform_settings. */
+function ProgramSettings({ canEdit }: { canEdit: boolean }) {
+  const [defs, setDefs] = useState<Record<string, SettingDef> | null>(null)
+  const [vals, setVals] = useState<Record<string, string | boolean>>({})
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    api<{ settings: Record<string, SettingDef>; values: Record<string, number | boolean> }>('/api/admin/ambassadors/settings')
+      .then((d) => {
+        setDefs(d.settings)
+        setVals(Object.fromEntries(Object.entries(d.values).map(([k, v]) =>
+          [k, typeof v === 'boolean' ? v : d.settings[k]?.kind === 'cents' ? (v / 100).toFixed(2) : String(v)])))
+      })
+      .catch((e) => setMsg({ kind: 'error', text: e.message }))
+  }, [])
+
+  async function save() {
+    if (!defs) return
+    const values: Record<string, number | boolean> = {}
+    for (const [k, d] of Object.entries(defs)) {
+      const v = vals[k]
+      if (d.kind === 'bool') { values[k] = v === true; continue }
+      const n = d.kind === 'cents' ? parseDollarsToCents(String(v)) : Number(v)
+      if (n == null || !Number.isInteger(n)) { setMsg({ kind: 'error', text: `${d.label}: enter a number.` }); return }
+      values[k] = n
+    }
+    setBusy(true); setMsg(null)
+    try { await api('/api/admin/ambassadors/settings', { method: 'PUT', json: { values } }); setMsg({ kind: 'ok', text: 'Program settings saved.' }) }
+    catch (e) { setMsg({ kind: 'error', text: (e as Error).message }) }
+    setBusy(false)
+  }
+
+  return (
+    <section style={card}>
+      <h2 style={{ fontSize: 16, margin: '0 0 10px' }}>Program settings</h2>
+      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {!defs ? <Empty>Loading…</Empty> : (
+        <div style={{ display: 'grid', gap: 10, maxWidth: 560 }}>
+          {Object.entries(defs).map(([k, d]) => (
+            <label key={k} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, fontSize: 13 }}>
+              <span>{d.label}</span>
+              {d.kind === 'bool'
+                ? <input type="checkbox" checked={vals[k] === true} disabled={!canEdit} onChange={(e) => setVals({ ...vals, [k]: e.target.checked })} />
+                : <span>{d.kind === 'cents' && '$ '}<input value={String(vals[k] ?? '')} disabled={!canEdit} inputMode="decimal"
+                    onChange={(e) => setVals({ ...vals, [k]: e.target.value })} style={{ ...inputStyle, width: 90, textAlign: 'right' }} /></span>}
+            </label>
+          ))}
+          {canEdit && <div><button type="button" disabled={busy} onClick={save} style={btn('primary', busy)}>{busy ? 'Saving…' : 'Save settings'}</button></div>}
+        </div>
+      )}
+    </section>
   )
 }

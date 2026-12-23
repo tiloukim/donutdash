@@ -10,6 +10,11 @@ import { formatCents } from '@/lib/ambassador/core'
 import { BRAND, card, input, primaryBtn, ghostBtn, LangToggle, Loading, ErrorState, Centered, StatusPill } from '../ui'
 import AgreementBox from '../Agreement'
 import type { AmbLang } from '@/lib/ambassador/i18n'
+import {
+  Tabs, Checklist, News, Activity, WeeklyChart, Funnel, Channels, Challenges, LeaderboardCard,
+  VanityCode, InviteNote, Flyers, Referrals, PayoutRequest, SettingsCard, Faq,
+  type TabKey, type SeriesRow, type ChannelRow, type Referral, type Challenge, type Notification, type Announcement, type Leaderboard,
+} from './Growth'
 
 interface Stats {
   clicks: number; unique_visitors: number; new_customers: number; new_merchants: number; completed_orders: number
@@ -18,12 +23,16 @@ interface Stats {
   level: { key: string; name: string } | null
   next_level: { key: string; name: string; min_referrals: number } | null
 }
-interface LedgerRow { id: string; kind: string; amount_cents: number; status: string; description: string | null; available_at: string; created_at: string; reversed_at: string | null; payout_id: string | null }
+interface LedgerRow { id: string; kind: string; amount_cents: number; status: string; description: string | null; available_at: string; created_at: string; reversed_at: string | null; payout_id: string | null; held?: boolean }
 interface Payout { id: string; amount_cents: number; status: string; method: string; reference: string | null; created_at: string; paid_at: string | null }
 interface Material { title: string; url: string; kind: string }
 interface Campaign { id: string; name: string; description: string | null; destination_path: string; materials: Material[] }
 interface Data {
-  application: { name: string; status: string; payout_method: string | null; payout_details: string | null; status_reason: string | null } | null
+  application: {
+    name: string; status: string; payout_method: string | null; payout_details: string | null; status_reason: string | null
+    notify_email: boolean; notify_push: boolean; leaderboard_opt_in: boolean; invite_message: string | null
+    payout_requested_at: string | null; code_changed_at: string | null
+  } | null
   base_url: string
   stats: Stats
   codes: { code: string; is_primary: boolean; is_active: boolean; campaign_id: string | null }[]
@@ -33,6 +42,14 @@ interface Data {
   agreement: { current_version: string; accepted: boolean }
   w9_on_file: boolean
   welcome_offer: string | null
+  series: SeriesRow[]
+  channels: ChannelRow[]
+  referrals: Referral[]
+  challenges: Challenge[]
+  notifications: Notification[]
+  announcements: Announcement[]
+  leaderboard: Leaderboard
+  settings: { min_payout_cents: number; vanity_cooldown_days: number }
 }
 
 type TFn = (key: AmbKey, vars?: Record<string, string | number>) => string
@@ -42,6 +59,7 @@ export default function AmbassadorDashboard() {
   const { lang, setLang, t } = useAmbLang()
   const [data, setData] = useState<Data | null>(null)
   const [fetched, setState] = useState<'loading' | 'ready' | 'error' | 'signin'>('loading')
+  const [tab, setTab] = useState<TabKey>('overview')
 
   const load = useCallback(() => {
     fetch('/api/ambassador/me')
@@ -67,7 +85,11 @@ export default function AmbassadorDashboard() {
       <main style={{ maxWidth: 1080, margin: '0 auto', padding: '20px 16px 64px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
           <h1 style={{ fontSize: 26, fontWeight: 900, color: BRAND.ink, margin: 0 }}>{t('dash.title')}</h1>
-          <LangToggle lang={lang} setLang={setLang} />
+          <LangToggle lang={lang} setLang={(l) => {
+            setLang(l)
+            // Remember it for emails and push too (best effort).
+            if (data?.application) fetch('/api/ambassador/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: l }) }).catch(() => {})
+          }} />
         </div>
         {body}
       </main>
@@ -105,6 +127,23 @@ export default function AmbassadorDashboard() {
   const link = primary ? `${data.base_url}/r/${primary.code}` : null
   const s = data.stats
 
+  const active = app.status === 'approved'
+  const firstOrders = data.referrals.filter((r) => r.type === 'customer' && r.first_order_at).length
+  const missing = [
+    !data.w9_on_file && t('check.w9'),
+    !data.agreement.accepted && t('check.agreement'),
+    !(app.payout_method && app.payout_details) && t('check.payout'),
+  ].filter(Boolean) as string[]
+  const checklist: { key: AmbKey; done: boolean; tab: TabKey }[] = [
+    { key: 'check.agreement', done: data.agreement.accepted, tab: 'overview' },
+    { key: 'check.w9', done: data.w9_on_file, tab: 'earnings' },
+    { key: 'check.payout', done: !!(app.payout_method && app.payout_details), tab: 'earnings' },
+    { key: 'check.code', done: !!app.code_changed_at, tab: 'share' },
+    { key: 'check.share', done: s.clicks > 0, tab: 'share' },
+    { key: 'check.first', done: s.new_customers > 0, tab: 'share' },
+  ]
+  const two = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 } as const
+
   return shell(
     <div style={{ display: 'grid', gap: 18 }}>
       {app.status === 'suspended' && (
@@ -113,43 +152,83 @@ export default function AmbassadorDashboard() {
 
       {!data.agreement.accepted && <AgreementBanner version={data.agreement.current_version} lang={lang} t={t} onAccepted={load} />}
 
-      <LevelCard name={app.name} stats={s} t={t} />
+      <Tabs tab={tab} setTab={setTab} t={t} />
 
-      {/* Stats */}
-      <section aria-label="Stats" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
-        <Stat label={t('dash.clicks')} value={s.clicks.toLocaleString()} hint={t('dash.visitors', { n: s.unique_visitors })} />
-        <Stat label={t('dash.customers')} value={s.new_customers.toLocaleString()} hint={s.new_merchants ? t('dash.merchants', { n: s.new_merchants }) : undefined} />
-        <Stat label={t('dash.orders')} value={s.completed_orders.toLocaleString()} />
-        <Stat label={t('dash.pending')} value={formatCents(s.pending_cents)} hint={t('dash.pending.hint')} />
-        <Stat label={t('dash.available')} value={formatCents(s.available_cents)} accent
-          hint={s.processing_cents > 0 ? t('dash.processing', { amount: formatCents(s.processing_cents) }) : t('dash.available.hint')} />
-        <Stat label={t('dash.paid')} value={formatCents(s.paid_cents)} hint={t('dash.paid.hint')} />
-      </section>
-
-      {link && primary && app.status === 'approved' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
-          <ShareCard link={link} shopLink={`${link}?for=shop`} code={primary.code} offer={data.welcome_offer} t={t} />
-          <QrCard link={link} code={primary.code} t={t} />
-        </div>
+      {tab === 'overview' && (
+        <>
+          {active && <Checklist items={checklist} t={t} go={setTab} />}
+          <News items={data.announcements} t={t} lang={lang} />
+          <LevelCard name={app.name} stats={s} t={t} />
+          <section aria-label="Stats" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
+            <Stat label={t('dash.clicks')} value={s.clicks.toLocaleString()} hint={t('dash.visitors', { n: s.unique_visitors })} />
+            <Stat label={t('dash.customers')} value={s.new_customers.toLocaleString()} hint={s.new_merchants ? t('dash.merchants', { n: s.new_merchants }) : undefined} />
+            <Stat label={t('dash.orders')} value={s.completed_orders.toLocaleString()} />
+            <Stat label={t('dash.pending')} value={formatCents(s.pending_cents)} hint={t('dash.pending.hint')} />
+            <Stat label={t('dash.available')} value={formatCents(s.available_cents)} accent
+              hint={s.processing_cents > 0 ? t('dash.processing', { amount: formatCents(s.processing_cents) }) : t('dash.available.hint')} />
+            <Stat label={t('dash.paid')} value={formatCents(s.paid_cents)} hint={t('dash.paid.hint')} />
+          </section>
+          <div style={two}>
+            <WeeklyChart rows={data.series} t={t} lang={lang} />
+            <Funnel clicks={s.clicks} visitors={s.unique_visitors} signedUp={s.new_customers} ordered={firstOrders} t={t} />
+          </div>
+          <div style={two}>
+            <Challenges items={data.challenges} t={t} lang={lang} />
+            <LeaderboardCard board={data.leaderboard} optedIn={app.leaderboard_opt_in} t={t} onChange={load} />
+          </div>
+          <Activity items={data.notifications} t={t} lang={lang} />
+        </>
       )}
 
-      {link && app.status === 'approved' && (
-        <section role="note" style={{ ...card, background: '#FFFBEB', borderColor: '#FDE68A' }}>
-          <div style={{ fontWeight: 800, color: '#92400E', marginBottom: 4 }}>📣 {t('disclose.title')}</div>
-          <div style={{ fontSize: 14, color: '#78350F', lineHeight: 1.55 }}>{t('disclose.body')}</div>
-        </section>
+      {tab === 'share' && (
+        <>
+          {link && primary && active ? (
+            <>
+              <div style={two}>
+                <ShareCard link={link} shopLink={`${link}?for=shop`} code={primary.code} offer={data.welcome_offer} t={t} />
+                <QrCard link={`${link}?s=qr`} code={primary.code} t={t} />
+              </div>
+              <section role="note" style={{ ...card, background: '#FFFBEB', borderColor: '#FDE68A' }}>
+                <div style={{ fontWeight: 800, color: '#92400E', marginBottom: 4 }}>📣 {t('disclose.title')}</div>
+                <div style={{ fontSize: 14, color: '#78350F', lineHeight: 1.55 }}>{t('disclose.body')}</div>
+              </section>
+              <div style={two}>
+                <VanityCode current={primary.code} t={t} onSaved={load} />
+                <InviteNote value={app.invite_message} t={t} onSaved={load} />
+              </div>
+              <div style={two}>
+                <Flyers code={primary.code} t={t} />
+                <Channels rows={data.channels} t={t} />
+              </div>
+              <Materials campaigns={data.campaigns} codes={data.codes} baseUrl={data.base_url} link={link} t={t} />
+            </>
+          ) : <div style={card}>{t('status.suspended')}</div>}
+        </>
       )}
 
-      {link && app.status === 'approved' && <Materials campaigns={data.campaigns} codes={data.codes} baseUrl={data.base_url} link={link} t={t} />}
+      {tab === 'referrals' && <Referrals rows={data.referrals} t={t} lang={lang} />}
 
-      <LedgerTable rows={data.ledger} t={t} lang={lang} />
+      {tab === 'earnings' && (
+        <>
+          {active && (
+            <PayoutRequest availableCents={s.available_cents} minCents={data.settings.min_payout_cents}
+              requestedAt={app.payout_requested_at} missing={missing} t={t} lang={lang} onDone={load} />
+          )}
+          <LedgerTable rows={data.ledger} t={t} lang={lang} />
+          <div style={two}>
+            <PayoutHistory payouts={data.payouts} t={t} lang={lang} />
+            <PayoutPreference method={app.payout_method} details={app.payout_details} t={t} />
+          </div>
+          <W9Card onFile={data.w9_on_file} t={t} onSaved={load} />
+        </>
+      )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
-        <PayoutHistory payouts={data.payouts} t={t} lang={lang} />
-        <PayoutPreference method={app.payout_method} details={app.payout_details} t={t} />
-      </div>
-
-      <W9Card onFile={data.w9_on_file} t={t} onSaved={load} />
+      {tab === 'settings' && (
+        <>
+          <SettingsCard notifyEmail={app.notify_email} notifyPush={app.notify_push} active={active} t={t} onChange={load} />
+          <Faq t={t} />
+        </>
+      )}
     </div>)
 }
 
@@ -208,15 +287,18 @@ function CopyButton({ text, t }: { text: string; t: TFn }) {
 }
 
 function ShareCard({ link, shopLink, code, offer, t }: { link: string; shopLink: string; code: string; offer: string | null; t: TFn }) {
-  const msg = `${t('share.message')} ${link}${offer ? ` ${t('share.offer', { offer })}` : ''}`
+  // Each button tags the link with its channel (?s=…) so the dashboard can
+  // show which platform brings customers in.
+  const tagged = (ch: string) => `${link}${link.includes('?') ? '&' : '?'}s=${ch}`
+  const msg = (ch: string) => `${t('share.message')} ${tagged(ch)}${offer ? ` ${t('share.offer', { offer })}` : ''}`
   const enc = encodeURIComponent
   const targets = [
-    { label: 'WhatsApp', href: `https://wa.me/?text=${enc(msg)}`, bg: '#25D366' },
-    { label: 'Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${enc(link)}`, bg: '#1877F2' },
-    { label: 'X', href: `https://twitter.com/intent/tweet?text=${enc(msg)}`, bg: '#111' },
-    { label: 'Telegram', href: `https://t.me/share/url?url=${enc(link)}&text=${enc(t('share.message'))}`, bg: '#229ED9' },
-    { label: 'SMS', href: `sms:?&body=${enc(msg)}`, bg: '#6B7280' },
-    { label: 'Email', href: `mailto:?subject=${enc('DonutDash 🍩')}&body=${enc(msg)}`, bg: BRAND.pink },
+    { label: 'WhatsApp', href: `https://wa.me/?text=${enc(msg('whatsapp'))}`, bg: '#25D366' },
+    { label: 'Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${enc(tagged('facebook'))}`, bg: '#1877F2' },
+    { label: 'X', href: `https://twitter.com/intent/tweet?text=${enc(msg('x'))}`, bg: '#111' },
+    { label: 'Telegram', href: `https://t.me/share/url?url=${enc(tagged('telegram'))}&text=${enc(t('share.message'))}`, bg: '#229ED9' },
+    { label: 'SMS', href: `sms:?&body=${enc(msg('sms'))}`, bg: '#6B7280' },
+    { label: 'Email', href: `mailto:?subject=${enc('DonutDash 🍩')}&body=${enc(msg('email'))}`, bg: BRAND.pink },
   ]
   const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
   return (
@@ -237,7 +319,7 @@ function ShareCard({ link, shopLink, code, offer, t }: { link: string; shopLink:
           </a>
         ))}
         {canNativeShare && (
-          <button type="button" onClick={() => navigator.share({ title: 'DonutDash', text: t('share.message'), url: link }).catch(() => {})}
+          <button type="button" onClick={() => navigator.share({ title: 'DonutDash', text: t('share.message'), url: tagged('share') }).catch(() => {})}
             style={{ background: '#fff', color: BRAND.ink, border: `1px solid ${BRAND.line}`, padding: '8px 12px', borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
             {t('share.more')}
           </button>
@@ -337,7 +419,9 @@ function LedgerTable({ rows, t, lang }: { rows: LedgerRow[]; t: TFn; lang: strin
                     <td style={{ padding: '8px' }}>{t(`kind.${r.kind}` as AmbKey)}</td>
                     <td style={{ padding: '8px' }}>
                       <StatusPill status={st} label={t(`ledger.status.${st}` as AmbKey)} />
-                      {r.status === 'pending' && <div style={{ fontSize: 11, color: BRAND.muted, marginTop: 2 }}>{t('ledger.availableOn', { date: fmtDate(r.available_at, lang) })}</div>}
+                      {r.held
+                        ? <div style={{ fontSize: 11, color: '#B45309', marginTop: 2, fontWeight: 700 }}>{t('ledger.inReview')}</div>
+                        : r.status === 'pending' && <div style={{ fontSize: 11, color: BRAND.muted, marginTop: 2 }}>{t('ledger.availableOn', { date: fmtDate(r.available_at, lang) })}</div>}
                     </td>
                     <td style={{ padding: '8px', textAlign: 'right', fontWeight: 800, color: r.amount_cents < 0 ? '#B91C1C' : BRAND.ink, textDecoration: r.status === 'reversed' ? 'line-through' : 'none' }}>
                       {formatCents(r.amount_cents)}

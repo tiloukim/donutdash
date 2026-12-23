@@ -152,6 +152,7 @@ export const LEDGER_KIND_LABEL: Record<string, string> = {
   merchant_active: 'New merchant',
   merchant_pos_paid: 'POS merchant',
   level_bonus: 'Level bonus',
+  challenge_bonus: 'Challenge bonus',
   clawback: 'Reversal',
   adjustment: 'Adjustment',
 }
@@ -172,4 +173,23 @@ export const ATTRIBUTION_REASON_MESSAGE: Record<string, string> = {
 /** Outcomes that will not change on retry, so a stored code can be dropped. */
 export function isFinalAttributionReason(reason: string): boolean {
   return reason !== 'unknown_customer'
+}
+
+/**
+ * Share channel from a link's ?s= parameter ("instagram", "whatsapp", …):
+ * lowercase letters, digits, - and _, up to 32 characters. Anything else is
+ * ignored rather than stored.
+ */
+export function normalizeChannel(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const c = raw.trim().toLowerCase()
+  return /^[a-z0-9_-]{1,32}$/.test(c) ? c : null
+}
+
+/** "Maria de la Cruz" → "Maria C." — how other people's names are shown to an ambassador. */
+export function maskName(name: string | null | undefined): string {
+  const w = (name ?? '').trim().split(/\s+/).filter(Boolean)
+  if (w.length === 0) return 'Customer'
+  if (w.length === 1) return w[0]
+  return `${w[0]} ${w[w.length - 1][0].toUpperCase()}.`
 }

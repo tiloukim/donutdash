@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createServiceClient } from '@/lib/supabase/server'
 import { welcomeOfferForReceipt } from '@/lib/promo'
-import { safeNextPath } from '@/lib/ambassador/core'
+import { safeNextPath, normalizeChannel } from '@/lib/ambassador/core'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,36 +45,38 @@ async function lookupReferrer(rawCode: string): Promise<ReferrerInfo | null> {
 // codes. A first visit goes to /api/ambassador/track (counts the click,
 // remembers the code), which sends the visitor back here with ?welcome=1 to
 // see who invited them and the new-customer offer.
-interface AmbassadorInvite { firstName: string; destination: string; live: boolean }
+interface AmbassadorInvite { firstName: string; destination: string; live: boolean; message: string | null }
 
 async function lookupAmbassador(code: string): Promise<AmbassadorInvite | null> {
   if (!/^[A-Z0-9]{4,20}$/.test(code) || code.startsWith('DRV') || code.startsWith('SHOP')) return null
   const { data } = await createServiceClient()
     .from('dd_referral_codes')
-    .select('is_active, ambassador:dd_ambassadors(name, status), campaign:dd_ambassador_campaigns(destination_path, is_active)')
+    .select('is_active, ambassador:dd_ambassadors(name, status, invite_message), campaign:dd_ambassador_campaigns(destination_path, is_active)')
     .eq('code', code)
     .maybeSingle()
   if (!data) return null
-  const amb = data.ambassador as unknown as { name: string; status: string } | null
+  const amb = data.ambassador as unknown as { name: string; status: string; invite_message: string | null } | null
   const camp = data.campaign as unknown as { destination_path: string; is_active: boolean } | null
   return {
     firstName: (amb?.name || '').trim().split(/\s+/)[0] || 'A friend',
     destination: safeNextPath(camp?.is_active ? camp.destination_path : '/', '/'),
     live: !!data.is_active && amb?.status === 'approved',
+    message: amb?.invite_message?.trim() || null,
   }
 }
 
 export default async function ReferralLanding({
   params, searchParams,
-}: { params: Promise<{ code: string }>; searchParams: Promise<{ for?: string; welcome?: string }> }) {
+}: { params: Promise<{ code: string }>; searchParams: Promise<{ for?: string; welcome?: string; s?: string }> }) {
   const { code: rawCode } = await params
   const code = rawCode.toUpperCase()
   const amb = await lookupAmbassador(code)
   if (amb) {
-    const { for: audience, welcome } = await searchParams
+    const { for: audience, welcome, s: rawChannel } = await searchParams
     if (!amb.live) redirect('/')
     if (audience === 'shop' || welcome !== '1') {
-      redirect(`/api/ambassador/track?code=${encodeURIComponent(code)}${audience === 'shop' ? '&for=shop' : ''}`)
+      const channel = normalizeChannel(rawChannel)
+      redirect(`/api/ambassador/track?code=${encodeURIComponent(code)}${audience === 'shop' ? '&for=shop' : ''}${channel ? `&s=${channel}` : ''}`)
     }
     const offer = await welcomeOfferForReceipt(createServiceClient()).catch(() => null)
     return <AmbassadorInviteCard code={code} invite={amb} offer={offer?.headline ?? null} />
@@ -164,9 +166,16 @@ function AmbassadorInviteCard({ code, invite, offer }: { code: string; invite: A
         <h1 style={{ fontSize: 26, fontWeight: 800, margin: '0 0 8px 0', color: '#1A1A2E', lineHeight: 1.2 }}>
           {invite.firstName} invited you to DonutDash
         </h1>
-        <p style={{ fontSize: 15, color: '#666', margin: '0 0 20px 0', lineHeight: 1.5 }}>
-          Fresh donuts from local shops, delivered or ready for pickup.
-        </p>
+        {invite.message ? (
+          <blockquote style={{ fontSize: 15, color: '#444', margin: '0 0 20px 0', lineHeight: 1.5, fontStyle: 'italic', padding: '10px 14px', background: '#FFF5FA', borderRadius: 12 }}>
+            “{invite.message}”
+            <div style={{ fontStyle: 'normal', fontSize: 12, color: '#999', marginTop: 4 }}>— {invite.firstName}</div>
+          </blockquote>
+        ) : (
+          <p style={{ fontSize: 15, color: '#666', margin: '0 0 20px 0', lineHeight: 1.5 }}>
+            Fresh donuts from local shops, delivered or ready for pickup.
+          </p>
+        )}
         {offer && (
           <div style={{
             background: '#FFF8F0', borderRadius: 14, padding: '16px 18px', marginBottom: 22,

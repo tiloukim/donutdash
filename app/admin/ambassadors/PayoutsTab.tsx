@@ -4,9 +4,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, btn, card, td, th, inputStyle, money, when, Pill, Empty, Notice } from './shared'
 
 interface Amb { name: string; email: string; status?: string; payout_method: string | null; payout_details: string | null; w9_on_file?: boolean; agreement_accepted?: boolean }
-interface Payable { ambassador_id: string; available_cents: number; entry_count: number; oldest_at: string; ambassador: Amb | null }
+interface Payable { ambassador_id: string; available_cents: number; entry_count: number; oldest_at: string; eligible: boolean; meets_minimum: boolean; requested_at: string | null; blockers: string[]; ambassador: Amb | null }
 interface Payout { id: string; ambassador_id: string; amount_cents: number; entry_count: number; status: string; method: string; reference: string | null; notes: string | null; created_at: string; paid_at: string | null; cancelled_at: string | null; ambassador: Amb | null }
-interface Data { payable: Payable[]; open: Payout[]; recent: Payout[] }
+interface Data { payable: Payable[]; open: Payout[]; recent: Payout[]; min_payout_cents: number }
+
+const BLOCKER_LABEL: Record<string, string> = {
+  no_w9: 'No W-9', no_agreement: 'Agreement not accepted', no_payout_details: 'No payout details',
+  status_suspended: 'Suspended', status_pending: 'Not approved', status_rejected: 'Rejected',
+}
 
 const METHODS = ['zelle', 'paypal', 'check', 'manual'] as const
 
@@ -25,12 +30,23 @@ export default function PayoutsTab() {
   }, [])
   useEffect(() => { load() }, [load])
 
-  async function post(key: string, json: Record<string, unknown>, success: string) {
+  async function post(key: string, json: Record<string, unknown>, success: string | ((r: Record<string, unknown>) => string)) {
     setBusy(key); setErr(''); setOk('')
-    try { await api('/api/admin/ambassadors/payouts', { method: 'POST', json }); setOk(success); load() }
-    catch (e) { setErr((e as Error).message) }
-    finally { setBusy(null) }
+    try {
+      const r = await api<Record<string, unknown>>('/api/admin/ambassadors/payouts', { method: 'POST', json })
+      setOk(typeof success === 'string' ? success : success(r)); load()
+    } catch (e) {
+      const m = (e as Error).message
+      // Below the minimum: ask, then retry with force.
+      if (json.action === 'create' && /minimum payout/i.test(m) && window.confirm(m)) {
+        setBusy(null)
+        return post(key, { ...json, force: true }, success)
+      }
+      setErr(m)
+    } finally { setBusy(null) }
   }
+  const readyCount = data?.payable.filter((p) => p.eligible && p.meets_minimum).length ?? 0
+  const readyTotal = data?.payable.filter((p) => p.eligible && p.meets_minimum).reduce((n, p) => n + Number(p.available_cents), 0) ?? 0
 
   const exportHref = (type: string) => {
     const p = new URLSearchParams({ type })
@@ -48,7 +64,16 @@ export default function PayoutsTab() {
         <h2 style={{ fontSize: 16, margin: '0 0 4px' }}>1 · Ready to pay</h2>
         <p style={{ fontSize: 13, color: '#6B7280', margin: '0 0 10px' }}>
           Commissions past their pending period. Creating a payout locks them so they cannot be paid twice; it does not send money.
+          {data && <> Minimum payout: <strong>{money(data.min_payout_cents)}</strong> (Rules &amp; settings).</>}
         </p>
+        {data && readyCount > 0 && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
+            <button type="button" disabled={!!busy}
+              onClick={() => { if (window.confirm(`Create ${readyCount} payouts totalling ${money(readyTotal)}? Nothing is sent — you pay each one, then record it below.`)) post('bulk', { action: 'bulk_create', method: 'manual', batch_key: crypto.randomUUID() }, (r) => `Created ${r.created} payouts.${(r.failed as unknown[])?.length ? ` ${(r.failed as unknown[]).length} could not be created.` : ''}`) }}
+              style={btn('primary', !!busy)}>Create all {readyCount} eligible payouts ({money(readyTotal)})</button>
+            <span style={{ fontSize: 12, color: '#6B7280' }}>Skips anyone below the minimum or missing a W-9, agreement or payout details.</span>
+          </div>
+        )}
         {!data ? <Empty>Loading…</Empty> : data.payable.length === 0 ? <Empty>Nobody is owed anything right now.</Empty> : (
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -57,11 +82,13 @@ export default function PayoutsTab() {
                 {data.payable.map((p) => {
                   const a = p.ambassador
                   const method = methods[p.ambassador_id] ?? (METHODS.includes(a?.payout_method as typeof METHODS[number]) ? a!.payout_method! : 'manual')
-                  const missing = [a?.w9_on_file ? null : 'No W-9', a?.agreement_accepted ? null : 'Agreement not accepted'].filter(Boolean)
-                  const blocked = a?.status !== 'approved' || missing.length > 0
+                  const missing = p.blockers.filter((b) => b !== 'no_payout_details' && !b.startsWith('status_')).map((b) => BLOCKER_LABEL[b] ?? b)
+                  const blocked = !p.eligible
                   return (
                     <tr key={p.ambassador_id}>
-                      <td style={td}><strong>{a?.name ?? p.ambassador_id}</strong><div style={{ fontSize: 12, color: '#6B7280' }}>{a?.email}</div>{a?.status !== 'approved' && <Pill status={a?.status ?? 'suspended'} />}{missing.map((m) => <div key={m} style={{ fontSize: 12, color: '#B45309', fontWeight: 700 }}>⚠ {m}</div>)}</td>
+                      <td style={td}><strong>{a?.name ?? p.ambassador_id}</strong><div style={{ fontSize: 12, color: '#6B7280' }}>{a?.email}</div>{a?.status !== 'approved' && <Pill status={a?.status ?? 'suspended'} />}{missing.map((m) => <div key={m} style={{ fontSize: 12, color: '#B45309', fontWeight: 700 }}>⚠ {m}</div>)}
+                        {p.requested_at && <div style={{ fontSize: 12, color: '#4F46E5', fontWeight: 700 }}>🙋 Requested {when(p.requested_at)}</div>}
+                        {!p.meets_minimum && <div style={{ fontSize: 12, color: '#6B7280' }}>Below minimum</div>}</td>
                       <td style={td}>{a?.payout_details || <span style={{ color: '#B45309' }}>No payout details</span>}</td>
                       <td style={td}>{p.entry_count}</td>
                       <td style={td}>{when(p.oldest_at)}</td>
@@ -87,7 +114,10 @@ export default function PayoutsTab() {
 
       <section style={card}>
         <h2 style={{ fontSize: 16, margin: '0 0 4px' }}>2 · Awaiting payment</h2>
-        <p style={{ fontSize: 13, color: '#6B7280', margin: '0 0 10px' }}>Pay each one outside DonutDash, then record the transaction ID or check number.</p>
+        <p style={{ fontSize: 13, color: '#6B7280', margin: '0 0 10px' }}>
+          Pay each one outside DonutDash, then record the transaction ID or check number.
+          {data && data.open.length > 0 && <> <a href="/api/admin/ambassadors/export?type=sheet" style={{ color: '#4F46E5', fontWeight: 700 }}>⬇ Payout sheet (who to pay, where, how much)</a></>}
+        </p>
         {!data ? <Empty>Loading…</Empty> : data.open.length === 0 ? <Empty>No payouts waiting.</Empty> : (
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>

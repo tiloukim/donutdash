@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, btn, card, td, th, inputStyle, money, when, Pill, Empty, Notice, KIND_LABEL } from './shared'
 
 interface Stats { clicks: number; unique_visitors: number; new_customers: number; new_merchants: number; completed_orders: number; pending_cents: number; available_cents: number; processing_cents: number; paid_cents: number; monthly_referrals: number; level: { name: string } | null }
-interface Row { id: string; name: string; email: string; phone: string | null; city: string | null; status: string; applied_at: string; social_links: string[]; codes: { code: string; is_primary: boolean }[]; stats: Stats | null }
+interface Row { id: string; name: string; email: string; phone: string | null; city: string | null; status: string; applied_at: string; social_links: string[]; territory: string | null; tags: string[] | null; payout_requested_at: string | null; codes: { code: string; is_primary: boolean }[]; stats: Stats | null }
 interface ListData { ambassadors: Row[]; total: number; page: number; page_size: number; counts: Record<string, number> }
 
 const FILTERS = ['pending', 'approved', 'suspended', 'rejected', ''] as const
@@ -17,6 +17,23 @@ export default function AmbassadorsTab({ money: canMoney }: { money: boolean }) 
   const [data, setData] = useState<ListData | null>(null)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [bulkMsg, setBulkMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  const [bulkBusy, setBulkBusy] = useState(false)
+
+  async function bulk(status: 'approved' | 'rejected') {
+    const ids = [...picked]
+    const reason = status === 'rejected' ? window.prompt(`Reason shown to ${ids.length} applicants:`, '') : null
+    if (status === 'rejected' && reason === null) return
+    if (status === 'approved' && !window.confirm(`Approve ${ids.length} applications? Each gets a referral code and a welcome email.`)) return
+    setBulkBusy(true); setBulkMsg(null)
+    try {
+      const r = await api<{ done: number; failed: { error?: string }[] }>('/api/admin/ambassadors', { method: 'PATCH', json: { action: 'bulk', ids, status, reason } })
+      setBulkMsg({ kind: r.failed.length ? 'error' : 'ok', text: `${status === 'approved' ? 'Approved' : 'Rejected'} ${r.done}.${r.failed.length ? ` ${r.failed.length} failed: ${r.failed[0]?.error ?? ''}` : ''}` })
+      setPicked(new Set()); load()
+    } catch (e) { setBulkMsg({ kind: 'error', text: (e as Error).message }) }
+    setBulkBusy(false)
+  }
 
   const load = useCallback(() => {
     const p = new URLSearchParams({ page: String(page) })
@@ -30,17 +47,26 @@ export default function AmbassadorsTab({ money: canMoney }: { money: boolean }) 
     <div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
         {FILTERS.map((f) => (
-          <button key={f || 'all'} type="button" onClick={() => { setStatus(f); setPage(0) }} style={btn(status === f ? 'primary' : 'ghost')}>
+          <button key={f || 'all'} type="button" onClick={() => { setStatus(f); setPage(0); setPicked(new Set()) }} style={btn(status === f ? 'primary' : 'ghost')}>
             {f ? f[0].toUpperCase() + f.slice(1) : 'All'}{f && data ? ` (${data.counts[f] ?? 0})` : ''}
           </button>
         ))}
-        <form onSubmit={(e) => { e.preventDefault(); setQuery(q.trim()); setPage(0) }} style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, email, city or code" aria-label="Search ambassadors" style={{ ...inputStyle, width: 260 }} />
+        <form onSubmit={(e) => { e.preventDefault(); setQuery(q.trim()); setPage(0); setPicked(new Set()) }} style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, email, city, territory or code" aria-label="Search ambassadors" style={{ ...inputStyle, width: 260 }} />
           <button type="submit" style={btn('ghost')}>Search</button>
         </form>
       </div>
 
       {error && <Notice kind="error">{error}</Notice>}
+      {bulkMsg && <Notice kind={bulkMsg.kind}>{bulkMsg.text}</Notice>}
+      {status === 'pending' && picked.size > 0 && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
+          <strong style={{ fontSize: 13 }}>{picked.size} selected</strong>
+          <button type="button" disabled={bulkBusy} onClick={() => bulk('approved')} style={btn('success', bulkBusy)}>Approve selected</button>
+          <button type="button" disabled={bulkBusy} onClick={() => bulk('rejected')} style={btn('danger', bulkBusy)}>Reject selected</button>
+          <button type="button" onClick={() => setPicked(new Set())} style={btn('ghost')}>Clear</button>
+        </div>
+      )}
 
       <div style={{ ...card, padding: 0, overflowX: 'auto' }}>
         {!data ? <Empty>Loading…</Empty> : data.ambassadors.length === 0 ? (
@@ -48,6 +74,9 @@ export default function AmbassadorsTab({ money: canMoney }: { money: boolean }) 
         ) : (
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr>
+              {status === 'pending' && <th style={th}><input type="checkbox" aria-label="Select all"
+                checked={data.ambassadors.length > 0 && data.ambassadors.every((r) => picked.has(r.id))}
+                onChange={(e) => setPicked(e.target.checked ? new Set(data.ambassadors.map((r) => r.id)) : new Set())} /></th>}
               <th style={th}>Ambassador</th><th style={th}>City</th><th style={th}>Status</th><th style={th}>Code</th>
               <th style={th}>Clicks</th><th style={th}>Customers</th><th style={th}>Orders</th><th style={th}>Level</th>
               <th style={th}>Pending</th><th style={th}>Available</th><th style={th}>Paid</th><th style={th}>Applied</th>
@@ -55,8 +84,11 @@ export default function AmbassadorsTab({ money: canMoney }: { money: boolean }) 
             <tbody>
               {data.ambassadors.map((r) => (
                 <tr key={r.id} onClick={() => setSelected(r.id)} style={{ cursor: 'pointer', background: selected === r.id ? '#EEF2FF' : undefined }}>
-                  <td style={td}><div style={{ fontWeight: 700 }}>{r.name}</div><div style={{ color: '#6B7280', fontSize: 12 }}>{r.email}</div></td>
-                  <td style={td}>{r.city || '—'}</td>
+                  {status === 'pending' && <td style={td} onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${r.name}`} checked={picked.has(r.id)}
+                    onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n })} /></td>}
+                  <td style={td}><div style={{ fontWeight: 700 }}>{r.name}{r.payout_requested_at && <span title="Asked to be paid" style={{ marginLeft: 6 }}>🙋</span>}</div><div style={{ color: '#6B7280', fontSize: 12 }}>{r.email}</div>
+                    {(r.tags?.length ?? 0) > 0 && <div style={{ display: 'flex', gap: 4, marginTop: 3, flexWrap: 'wrap' }}>{r.tags!.map((t) => <span key={t} style={{ fontSize: 10, background: '#EEF2FF', color: '#3730A3', borderRadius: 999, padding: '1px 6px', fontWeight: 700 }}>{t}</span>)}</div>}</td>
+                  <td style={td}>{r.city || '—'}{r.territory && <div style={{ fontSize: 12, color: '#6B7280' }}>{r.territory}</div>}</td>
                   <td style={td}><Pill status={r.status} /></td>
                   <td style={td}><code>{r.codes?.find((c) => c.is_primary)?.code ?? '—'}</code></td>
                   <td style={td}>{r.stats?.clicks ?? '—'}</td>
@@ -75,9 +107,9 @@ export default function AmbassadorsTab({ money: canMoney }: { money: boolean }) 
       </div>
       {data && data.total > data.page_size && (
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 8, fontSize: 13, alignItems: 'center' }}>
-          <button type="button" disabled={page === 0} onClick={() => setPage((p) => p - 1)} style={btn('ghost', page === 0)}>Previous</button>
+          <button type="button" disabled={page === 0} onClick={() => { setPage((p) => p - 1); setPicked(new Set()) }} style={btn('ghost', page === 0)}>Previous</button>
           <span>Page {page + 1} of {Math.ceil(data.total / data.page_size)}</span>
-          <button type="button" disabled={(page + 1) * data.page_size >= data.total} onClick={() => setPage((p) => p + 1)} style={btn('ghost', (page + 1) * data.page_size >= data.total)}>Next</button>
+          <button type="button" disabled={(page + 1) * data.page_size >= data.total} onClick={() => { setPage((p) => p + 1); setPicked(new Set()) }} style={btn('ghost', (page + 1) * data.page_size >= data.total)}>Next</button>
         </div>
       )}
 
@@ -105,6 +137,12 @@ function Detail({ id, canMoney, onChanged, onClose }: { id: string; canMoney: bo
   const [reason, setReason] = useState('')
   const [notes, setNotes] = useState('')
   const [newCode, setNewCode] = useState('')
+  const [primaryCode, setPrimaryCode] = useState('')
+  const [territory, setTerritory] = useState('')
+  const [tags, setTags] = useState('')
+  const [adjAmount, setAdjAmount] = useState('')
+  const [adjReason, setAdjReason] = useState('')
+  const [adjKey, setAdjKey] = useState(() => crypto.randomUUID())
   const [codeCampaign, setCodeCampaign] = useState('')
   const [campaigns, setCampaigns] = useState<{ id: string; name: string; is_active: boolean }[]>([])
   useEffect(() => {
@@ -114,17 +152,21 @@ function Detail({ id, canMoney, onChanged, onClose }: { id: string; canMoney: bo
   const [shops, setShops] = useState<{ id: string; name: string; city: string; pos_enabled: boolean }[]>([])
 
   const load = useCallback(() => {
-    api<DetailData>(`/api/admin/ambassadors?id=${id}`).then((x) => { setD(x); setNotes(x.ambassador.admin_notes ?? '') }).catch((e) => setErr(e.message))
+    api<DetailData>(`/api/admin/ambassadors?id=${id}`).then((x) => {
+      setD(x); setNotes(x.ambassador.admin_notes ?? ''); setTerritory(x.ambassador.territory ?? ''); setTags((x.ambassador.tags ?? []).join(', '))
+    }).catch((e) => setErr(e.message))
   }, [id])
   useEffect(() => { load() }, [load])
 
-  async function act(action: string, extra: Record<string, unknown> = {}, success = 'Saved.') {
+  async function act(action: string, extra: Record<string, unknown> = {}, success: string | ((r: Record<string, unknown>) => string) = 'Saved.'): Promise<boolean> {
     setBusy(true); setErr(''); setOk('')
     try {
-      await api('/api/admin/ambassadors', { method: 'PATCH', json: { id, action, ...extra } })
-      setOk(success); setReason(''); load(); onChanged()
-    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+      const r = await api<Record<string, unknown>>('/api/admin/ambassadors', { method: 'PATCH', json: { id, action, ...extra } })
+      setOk(typeof success === 'string' ? success : success(r)); setReason(''); load(); onChanged()
+      return true
+    } catch (e) { setErr((e as Error).message); return false } finally { setBusy(false) }
   }
+  const adjCents = (() => { const m = adjAmount.trim().match(/^(-)?\$?(\d{1,5})(?:\.(\d{1,2}))?$/); return m ? (m[1] ? -1 : 1) * (Number(m[2]) * 100 + Number((m[3] ?? '').padEnd(2, '0'))) : null })()
 
   async function searchShops() {
     if (shopQ.trim().length < 2) return
@@ -175,6 +217,9 @@ function Detail({ id, canMoney, onChanged, onClose }: { id: string; canMoney: bo
           <button type="button" disabled={busy} onClick={() => act('reject', { reason }, 'Rejected.')} style={btn('danger', busy)}>Reject</button>
         </>}
         {a.status === 'approved' && <button type="button" disabled={busy} onClick={() => act('suspend', { reason }, 'Suspended. No new commissions until reinstated.')} style={btn('danger', busy)}>Suspend</button>}
+        {a.status === 'approved' && canMoney && <button type="button" disabled={busy || !reason.trim()} title={reason.trim() ? '' : 'Enter a reason first'}
+          onClick={() => { if (confirm('Suspend AND forfeit every unpaid commission (pending and available)? Use this for fraud or a serious breach of the agreement. Paid money is not affected.')) act('suspend', { reason, forfeit: true }, (r) => `Suspended and forfeited ${r.forfeited} unpaid commissions.`) }}
+          style={btn('danger', busy || !reason.trim())}>Suspend + forfeit unpaid</button>}
         {(a.status === 'suspended' || a.status === 'rejected') && <button type="button" disabled={busy} onClick={() => act(a.status === 'rejected' ? 'approve' : 'reinstate', { reason }, 'Approved.')} style={btn('success', busy)}>{a.status === 'rejected' ? 'Approve anyway' : 'Reinstate'}</button>}
       </div>
 
@@ -220,6 +265,36 @@ function Detail({ id, canMoney, onChanged, onClose }: { id: string; canMoney: bo
               </select>
               <button type="submit" disabled={busy || newCode.length < 4} style={btn('ghost', busy || newCode.length < 4)}>Add</button>
             </form>
+          )}
+
+          {a.status === 'approved' && (
+            <form onSubmit={(e) => { e.preventDefault(); act('set_code', { code: primaryCode }, (r) => `Primary code is now ${r.code}. The old code keeps working.`).then((ok2) => { if (ok2) setPrimaryCode('') }) }}
+              style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+              <input value={primaryCode} onChange={(e) => setPrimaryCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="New primary code (no cooldown)" maxLength={20} style={{ ...inputStyle, flex: 1 }} aria-label="New primary code" />
+              <button type="submit" disabled={busy || primaryCode.length < 4} style={btn('ghost', busy || primaryCode.length < 4)}>Make primary</button>
+            </form>
+          )}
+
+          <h3 style={{ fontSize: 15, margin: '16px 0 8px' }}>Territory & tags</h3>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <input value={territory} onChange={(e) => setTerritory(e.target.value)} placeholder="Territory, e.g. North Dallas" maxLength={120} style={{ ...inputStyle, flex: '1 1 160px' }} aria-label="Territory" />
+            <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="Tags, comma separated: student, khmer, vip" style={{ ...inputStyle, flex: '1 1 200px' }} aria-label="Tags" />
+            <button type="button" disabled={busy} onClick={() => act('meta', { territory, tags }, 'Saved.')} style={btn('ghost', busy)}>Save</button>
+          </div>
+          <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 3 }}>Private to admins.</div>
+
+          {canMoney && a.status !== 'pending' && (
+            <>
+              <h3 style={{ fontSize: 15, margin: '16px 0 8px' }}>Bonus or deduction</h3>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <input value={adjAmount} onChange={(e) => setAdjAmount(e.target.value)} placeholder="$ e.g. 10 or -5" inputMode="decimal" style={{ ...inputStyle, width: 110 }} aria-label="Amount" />
+                <input value={adjReason} onChange={(e) => setAdjReason(e.target.value)} placeholder="Reason (shown to the ambassador)" maxLength={500} style={{ ...inputStyle, flex: 1 }} aria-label="Reason" />
+                <button type="button" disabled={busy || !adjCents || !adjReason.trim()}
+                  onClick={() => { if (adjCents && confirm(`${adjCents > 0 ? 'Add' : 'Deduct'} ${money(Math.abs(adjCents))} ${adjCents > 0 ? 'to' : 'from'} ${a.name}'s available balance?`)) act('adjust', { amount_cents: adjCents, reason: adjReason, key: adjKey }, 'Adjustment recorded.').then((ok2) => { if (ok2) { setAdjAmount(''); setAdjReason(''); setAdjKey(crypto.randomUUID()) } }) }}
+                  style={btn('ghost', busy || !adjCents || !adjReason.trim())}>Record</button>
+              </div>
+              <div style={{ fontSize: 11, color: '#9CA3AF', marginTop: 3 }}>Available immediately and included in the next payout. Audited.</div>
+            </>
           )}
 
           <h3 style={{ fontSize: 15, margin: '16px 0 8px' }}>Admin notes</h3>
