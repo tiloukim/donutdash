@@ -185,6 +185,7 @@ export default function Footer() {
             <h4 className="dd-footer-heading">Drivers</h4>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               <Link href="/signup?role=driver" className="dd-footer-link">Become a Driver</Link>
+              <Link href="/ambassador" className="dd-footer-link">Become an Ambassador</Link>
               <Link href="/login" className="dd-footer-link">Driver Login</Link>
               <Link href="/support/drivers" className="dd-footer-link">Driver Support</Link>
             </div>
