@@ -10,7 +10,8 @@ import { randomUUID } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const MIGRATION = join(here, '../../supabase/ambassador/0001_ambassador_platform.sql')
+const MIGRATIONS = ['0001_ambassador_platform.sql', '0002_ambassador_growth.sql']
+  .map((f) => join(here, '../../supabase/ambassador', f))
 
 const STUB = `
 create role anon nologin;
@@ -33,6 +34,7 @@ create table public.dd_users (
   role text not null default 'customer',
   merged_into uuid,
   referred_by uuid,
+  referral_code text,
   w9_tax_id text,
   w9_submitted_at timestamptz
 );
@@ -46,7 +48,12 @@ create table public.dd_shops (
   owner_id uuid references public.dd_users(id),
   name text not null default 'Shop',
   is_active boolean not null default true,
-  pos_enabled boolean not null default true
+  pos_enabled boolean not null default true,
+  referral_code text
+);
+create table public.dd_platform_settings (
+  key text primary key,
+  value text
 );
 create table public.dd_shop_referrals (
   id uuid primary key default gen_random_uuid(),
@@ -66,6 +73,9 @@ create table public.dd_orders (
   order_type text not null default 'delivery',
   fulfillment_type text not null default 'delivery',
   short_code text,
+  card_fingerprint text,
+  delivery_address text,
+  delivery_city text,
   created_at timestamptz not null default now()
 );
 grant select, insert, update, delete on all tables in schema public to service_role;
@@ -74,7 +84,7 @@ grant select, insert, update, delete on all tables in schema public to service_r
 export async function freshDb() {
   const db = new PGlite()
   await db.exec(STUB)
-  await db.exec(readFileSync(MIGRATION, 'utf8'))
+  for (const m of MIGRATIONS) await db.exec(readFileSync(m, 'utf8'))
   return new TestDb(db)
 }
 
@@ -119,11 +129,13 @@ class TestDb {
     return { ambId: a.id, userId, code }
   }
 
-  async order(customerId, shopId, { subtotal = 20, total, status = 'pending', type = 'delivery', promo = 0 } = {}) {
+  async order(customerId, shopId, { subtotal = 20, total, status = 'pending', type = 'delivery', promo = 0, card = null, address = null, city = null } = {}) {
     const r = await this.one(
-      `insert into dd_orders (customer_id, shop_id, status, subtotal, total, promo_discount, order_type, fulfillment_type)
-       values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
-      [customerId, shopId, status, subtotal, total ?? subtotal + 5, promo, type, type === 'pos_walkin' ? 'pickup' : type])
+      `insert into dd_orders (customer_id, shop_id, status, subtotal, total, promo_discount, order_type, fulfillment_type,
+                              card_fingerprint, delivery_address, delivery_city)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
+      [customerId, shopId, status, subtotal, total ?? subtotal + 5, promo, type, type === 'pos_walkin' ? 'pickup' : type,
+       card, address, city])
     return r.id
   }
 
@@ -138,6 +150,23 @@ class TestDb {
     return this.q(
       `select kind, amount_cents::int as amount, status, order_id, payout_id, reverses_id, id
          from dd_commission_ledger where ambassador_id = $1 order by created_at, kind`, [ambId])
+  }
+
+  async setting(key, value) {
+    await this.q('insert into dd_platform_settings (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value', [key, String(value)])
+  }
+
+  /** A completed qualifying first order from a fresh customer attributed to amb. */
+  async referredOrder(amb, opts = {}) {
+    const c = await this.user()
+    await this.attribute(c, amb.code)
+    const o = await this.order(c, opts.shop ?? await this.shop(), opts)
+    await this.setStatus(o, 'delivered')
+    return { customer: c, order: o }
+  }
+
+  async notifications(ambId) {
+    return this.q('select kind, payload from dd_ambassador_notifications where ambassador_id = $1 order by id', [ambId])
   }
 
   async stats(ambId) { return this.val('select dd_amb_stats($1)', [ambId]) }

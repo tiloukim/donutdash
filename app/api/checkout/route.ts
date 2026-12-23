@@ -14,7 +14,7 @@ import { checkRateLimit } from '@/lib/rate-limit'
 import { getAkcBalance, quoteAkcCredit } from '@/lib/akc'
 import { computeWelcomePromo } from '@/lib/promo'
 import { normalizeCode, isValidCodeFormat, isLegacyReferralCode } from '@/lib/ambassador/core'
-import { REF_COOKIE } from '@/lib/ambassador/server'
+import { REF_COOKIE, CHANNEL_COOKIE, tagAttributionChannel } from '@/lib/ambassador/server'
 import crypto from 'crypto'
 
 function getSquareClient() {
@@ -365,10 +365,13 @@ export async function POST(request: NextRequest) {
     const ambCode = typedAmbCode || normalizeCode(request.cookies.get(REF_COOKIE)?.value)
     if (isValidCodeFormat(ambCode) && !isLegacyReferralCode(ambCode)) {
       try {
-        const { error: attrErr } = await svc.rpc('dd_amb_attribute_customer', {
+        const { data: attr, error: attrErr } = await svc.rpc('dd_amb_attribute_customer', {
           p_customer: ddUser.id, p_code: ambCode, p_source: typedAmbCode ? 'checkout_code' : 'link',
         })
         if (attrErr) console.warn('[ambassador] checkout attribution failed', attrErr.message)
+        else if (!typedAmbCode && (attr as { reason?: string } | null)?.reason === 'attributed') {
+          await tagAttributionChannel(svc, ddUser.id, request.cookies.get(CHANNEL_COOKIE)?.value)
+        }
       } catch (e) {
         console.warn('[ambassador] checkout attribution threw', e)
       }

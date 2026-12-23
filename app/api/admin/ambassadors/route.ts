@@ -40,14 +40,14 @@ export async function GET(req: NextRequest) {
 
   let query = svc
     .from('dd_ambassadors')
-    .select('id, name, email, phone, city, status, applied_at, approved_at, social_links, codes:dd_referral_codes(code, is_primary)', { count: 'exact' })
+    .select('id, name, email, phone, city, status, applied_at, approved_at, social_links, territory, tags, payout_requested_at, codes:dd_referral_codes(code, is_primary)', { count: 'exact' })
     .order('applied_at', { ascending: false })
     .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1)
   if (status && (STATUSES as readonly string[]).includes(status)) query = query.eq('status', status)
   if (q) {
     const { data: byCode } = await svc.from('dd_referral_codes').select('ambassador_id').ilike('code', `%${normalizeCode(q)}%`).limit(50)
     const ids = (byCode ?? []).map((r) => r.ambassador_id)
-    const ors = [`name.ilike.%${q}%`, `email.ilike.%${q}%`, `city.ilike.%${q}%`]
+    const ors = [`name.ilike.%${q}%`, `email.ilike.%${q}%`, `city.ilike.%${q}%`, `territory.ilike.%${q}%`]
     if (ids.length) ors.push(`id.in.(${ids.join(',')})`)
     query = query.or(ors.join(','))
   }
@@ -82,7 +82,7 @@ async function detail(svc: NonNullable<Awaited<ReturnType<typeof ambassadorAdmin
     svc.rpc('dd_amb_stats', { p_ambassador: id }),
     svc.from('dd_referral_codes').select('id, code, is_primary, is_active, campaign_id, created_at').eq('ambassador_id', id).order('created_at'),
     svc.from('dd_referral_attributions').select('id, shop_id, attributed_at, source, shop:dd_shops(name, pos_enabled, is_active)').eq('ambassador_id', id).eq('subject_type', 'merchant'),
-    svc.from('dd_commission_ledger').select('id, kind, amount_cents, status, description, order_id, shop_id, payout_id, created_at, available_at, reversed_at, reversal_reason').eq('ambassador_id', id).order('created_at', { ascending: false }).limit(200),
+    svc.from('dd_commission_ledger').select('id, kind, amount_cents, status, description, order_id, shop_id, payout_id, created_at, available_at, reversed_at, reversal_reason, held, risk_flags').eq('ambassador_id', id).order('created_at', { ascending: false }).limit(200),
     svc.from('dd_ambassador_payouts').select('*').eq('ambassador_id', id).order('created_at', { ascending: false }),
     svc.from('dd_ambassador_audit_log').select('id, action, details, created_at, actor:dd_users!dd_ambassador_audit_log_actor_user_id_fkey(name)').eq('ambassador_id', id).order('created_at', { ascending: false }).limit(100),
   ])
@@ -108,6 +108,12 @@ async function detail(svc: NonNullable<Awaited<ReturnType<typeof ambassadorAdmin
  *   toggle_code     { code_id, active }
  *   attribute_shop  { shop_id, code? }          money
  *   confirm_pos     { shop_id }                 money
+ *   set_code        { code }                    make a custom code primary
+ *   meta            { territory?, tags? }       admin-only labels
+ *   adjust          { amount_cents, reason, key }  money: bonus (+) or deduction (−)
+ *   forfeit         { reason }                  money: reverse everything unpaid
+ *   bulk            { ids: [], status, reason? }  approve or reject many applications
+ * suspend also accepts { forfeit: true } (money) to reverse unpaid commissions.
  */
 export async function PATCH(req: NextRequest) {
   const ctx = await ambassadorAdmin()
@@ -123,9 +129,65 @@ export async function PATCH(req: NextRequest) {
 
   const statusFor: Record<string, string> = { approve: 'approved', reinstate: 'approved', reject: 'rejected', suspend: 'suspended' }
   if (statusFor[action]) {
+    if (action === 'suspend' && body.forfeit === true && !access.money) {
+      return NextResponse.json({ error: 'Only an admin or general manager can forfeit earnings.' }, { status: 403 })
+    }
     const { data, error } = await svc.rpc('dd_amb_set_status', { p_ambassador: id, p_status: statusFor[action], p_actor: adminId, p_reason: reason })
     if (error) return NextResponse.json({ error: dbMessage(error, 'Could not update status') }, { status: 400 })
-    return NextResponse.json({ ok: true, ambassador: data })
+    let forfeited = 0
+    if (action === 'suspend' && body.forfeit === true) {
+      const { data: n, error: fErr } = await svc.rpc('dd_amb_forfeit_unpaid', { p_ambassador: id, p_actor: adminId, p_reason: reason || 'Forfeited on suspension' })
+      if (fErr) return NextResponse.json({ error: dbMessage(fErr, 'Suspended, but could not forfeit earnings') }, { status: 500 })
+      forfeited = Number(n ?? 0)
+    }
+    return NextResponse.json({ ok: true, ambassador: data, forfeited })
+  }
+
+  if (action === 'bulk') {
+    const ids = Array.isArray(body.ids) ? body.ids.map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 100) : []
+    const status = body.status === 'approved' || body.status === 'rejected' ? body.status : null
+    if (!status || ids.length === 0) return NextResponse.json({ error: 'Choose applications and approve or reject.' }, { status: 400 })
+    const results = await Promise.all(ids.map(async (ambId) => {
+      const { error } = await svc.rpc('dd_amb_set_status', { p_ambassador: ambId, p_status: status, p_actor: adminId, p_reason: reason })
+      return { id: ambId, ok: !error, error: error ? dbMessage(error) : undefined }
+    }))
+    return NextResponse.json({ ok: true, done: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok) })
+  }
+
+  if (action === 'set_code') {
+    const { data, error } = await svc.rpc('dd_amb_set_vanity_code', { p_ambassador: id, p_code: String(body.code ?? ''), p_actor: adminId, p_is_admin: true })
+    if (error) return NextResponse.json({ error: dbMessage(error, 'Could not set code') }, { status: 400 })
+    return NextResponse.json({ ok: true, code: (data as { code: string }).code })
+  }
+
+  if (action === 'meta') {
+    const update: Record<string, unknown> = { updated_at: new Date().toISOString() }
+    if ('territory' in body) update.territory = String(body.territory ?? '').trim().slice(0, 120) || null
+    if ('tags' in body) {
+      const tags = (Array.isArray(body.tags) ? body.tags : String(body.tags ?? '').split(','))
+        .map((x) => String(x).trim().toLowerCase().replace(/[^a-z0-9 _-]/g, '').slice(0, 30)).filter(Boolean)
+      update.tags = [...new Set(tags)].slice(0, 10)
+    }
+    const { error } = await svc.from('dd_ambassadors').update(update).eq('id', id)
+    if (error) return NextResponse.json({ error: 'Could not save' }, { status: 500 })
+    await audit('meta_updated', { territory: update.territory, tags: update.tags })
+    return NextResponse.json({ ok: true })
+  }
+
+  if (action === 'adjust' || action === 'forfeit') {
+    if (!access.money) return NextResponse.json({ error: 'Only an admin or general manager can do this.' }, { status: 403 })
+    if (action === 'forfeit') {
+      const { data, error } = await svc.rpc('dd_amb_forfeit_unpaid', { p_ambassador: id, p_actor: adminId, p_reason: reason })
+      if (error) return NextResponse.json({ error: dbMessage(error) }, { status: 400 })
+      return NextResponse.json({ ok: true, forfeited: data })
+    }
+    const amount = Number(body.amount_cents)
+    const key = String(body.key ?? '')
+    if (!Number.isInteger(amount) || amount === 0) return NextResponse.json({ error: 'Enter a non-zero amount.' }, { status: 400 })
+    if (key.length < 8) return NextResponse.json({ error: 'Missing request key.' }, { status: 400 })
+    const { data, error } = await svc.rpc('dd_amb_adjust', { p_ambassador: id, p_actor: adminId, p_amount: amount, p_reason: reason ?? '', p_key: key })
+    if (error) return NextResponse.json({ error: dbMessage(error) }, { status: 400 })
+    return NextResponse.json({ ok: true, entry: data })
   }
 
   if (action === 'note') {

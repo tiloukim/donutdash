@@ -3,8 +3,8 @@ import { randomUUID } from 'crypto'
 import { createServiceClient } from '@/lib/supabase/server'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/client-ip'
-import { normalizeCode, isValidCodeFormat } from '@/lib/ambassador/core'
-import { hashIp, REF_COOKIE, REF_PENDING_COOKIE, REF_COOKIE_MAX_AGE, VISITOR_COOKIE } from '@/lib/ambassador/server'
+import { normalizeCode, isValidCodeFormat, normalizeChannel } from '@/lib/ambassador/core'
+import { hashIp, REF_COOKIE, REF_PENDING_COOKIE, REF_COOKIE_MAX_AGE, VISITOR_COOKIE, CHANNEL_COOKIE } from '@/lib/ambassador/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,6 +19,7 @@ export const dynamic = 'force-dynamic'
 export async function GET(req: NextRequest) {
   const code = normalizeCode(req.nextUrl.searchParams.get('code'))
   const forShop = req.nextUrl.searchParams.get('for') === 'shop'
+  const channel = normalizeChannel(req.nextUrl.searchParams.get('s'))
   const home = new URL('/', req.nextUrl.origin)
   if (!isValidCodeFormat(code)) return NextResponse.redirect(home)
 
@@ -55,6 +56,7 @@ export async function GET(req: NextRequest) {
       ip_hash: hashIp(ip),
       user_agent: (req.headers.get('user-agent') || '').slice(0, 400) || null,
       referrer: (req.headers.get('referer') || '').slice(0, 400) || null,
+      channel,
       metadata: forShop ? { for: 'shop' } : {},
     }).then(({ error }) => { if (error) console.error('[ambassador] click insert failed', error.message) })
   }
@@ -64,6 +66,8 @@ export async function GET(req: NextRequest) {
   if (!forShop) {
     res.cookies.set(REF_COOKIE, code, { path: '/', maxAge: REF_COOKIE_MAX_AGE, httpOnly: true, sameSite: 'lax', secure })
     res.cookies.set(REF_PENDING_COOKIE, '1', { path: '/', maxAge: REF_COOKIE_MAX_AGE, httpOnly: false, sameSite: 'lax', secure })
+    if (channel) res.cookies.set(CHANNEL_COOKIE, channel, { path: '/', maxAge: REF_COOKIE_MAX_AGE, httpOnly: true, sameSite: 'lax', secure })
+    else res.cookies.set(CHANNEL_COOKIE, '', { path: '/', maxAge: 0 })
   }
   return res
 }

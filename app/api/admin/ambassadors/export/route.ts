@@ -14,6 +14,8 @@ const NEC_THRESHOLD_CENTS = (year: number) => (year >= 2026 ? 200_000 : 60_000)
 /**
  * GET /api/admin/ambassadors/export?type=earnings|payouts&from=YYYY-MM-DD&to=YYYY-MM-DD
  * GET /api/admin/ambassadors/export?type=1099&year=YYYY
+ * GET /api/admin/ambassadors/export?type=sheet — open (unpaid) payouts with
+ *     who to pay, how and where, for paying them by hand or bulk upload.
  * CSV download. The 1099 report totals what was actually paid to each
  * ambassador in the calendar year, with their W-9 status (never the tax ID:
  * file 1099s from /admin/tax or your tax software). Amounts are in dollars with cents (and in cents, for
@@ -25,7 +27,7 @@ export async function GET(req: NextRequest) {
   if (!ctx.access.money) return NextResponse.json({ error: 'Only an admin or general manager can export earnings.' }, { status: 403 })
   const sp = req.nextUrl.searchParams
   const rawType = sp.get('type')
-  const type = rawType === 'payouts' || rawType === '1099' ? rawType : 'earnings'
+  const type = rawType === 'payouts' || rawType === '1099' || rawType === 'sheet' ? rawType : 'earnings'
   const year = /^\d{4}$/.test(sp.get('year') ?? '') ? Number(sp.get('year')) : new Date().getFullYear() - 1
   const from = /^\d{4}-\d{2}-\d{2}$/.test(sp.get('from') ?? '') ? `${sp.get('from')}T00:00:00-06:00` : null
   const to = /^\d{4}-\d{2}-\d{2}$/.test(sp.get('to') ?? '') ? `${sp.get('to')}T23:59:59.999-06:00` : null
@@ -44,6 +46,18 @@ export async function GET(req: NextRequest) {
       (data ?? []).map((r) => {
         const a = r.ambassador as unknown as { name: string; email: string } | null
         return [r.id, r.created_at, r.available_at, a?.name, a?.email, r.kind, r.status, (Number(r.amount_cents) / 100).toFixed(2), Number(r.amount_cents), r.description, r.order_id, r.shop_id, r.payout_id, r.reversed_at, r.reversal_reason]
+      }))
+  } else if (type === 'sheet') {
+    const { data, error } = await ctx.svc.from('dd_ambassador_payouts')
+      .select('id, created_at, method, amount_cents, entry_count, ambassador:dd_ambassadors(name, email, payout_method, payout_details)')
+      .eq('status', 'approved').order('created_at').limit(MAX_ROWS)
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    csv = toCsv(
+      ['payout_id', 'created_at', 'ambassador', 'email', 'method', 'send_to', 'amount_usd', 'amount_cents', 'entries', 'note'],
+      (data ?? []).map((r) => {
+        const a = r.ambassador as unknown as { name: string; email: string; payout_method: string | null; payout_details: string | null } | null
+        return [r.id, r.created_at, a?.name, a?.email, r.method, a?.payout_details, (Number(r.amount_cents) / 100).toFixed(2), Number(r.amount_cents), r.entry_count,
+          `DonutDash ambassador payout ${r.id.slice(0, 8)}`]
       }))
   } else if (type === '1099') {
     const { data, error } = await ctx.svc.from('dd_ambassador_payouts')
@@ -85,7 +99,7 @@ export async function GET(req: NextRequest) {
   }
 
   await ctx.svc.rpc('dd_amb_audit', { p_actor: ctx.adminId, p_ambassador: null, p_action: 'export', p_details: { type, from: sp.get('from'), to: sp.get('to'), year: type === '1099' ? year : undefined } })
-  const name = type === '1099' ? `ambassador-1099-${year}.csv` : `ambassador-${type}-${new Date().toISOString().slice(0, 10)}.csv`
+  const name = type === '1099' ? `ambassador-1099-${year}.csv` : type === 'sheet' ? `ambassador-payout-sheet-${new Date().toISOString().slice(0, 10)}.csv` : `ambassador-${type}-${new Date().toISOString().slice(0, 10)}.csv`
   return new NextResponse(csv, {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
