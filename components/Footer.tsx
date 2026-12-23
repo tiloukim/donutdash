@@ -164,6 +164,7 @@ export default function Footer() {
               <Link href="/shops" className="dd-footer-link">Find Donuts</Link>
               <Link href="/shops" className="dd-footer-link">Browse Shops</Link>
               <Link href="/surprise-boxes" className="dd-footer-link">Surprise Boxes</Link>
+              <Link href="/ambassador" className="dd-footer-link">Become an Ambassador</Link>
               <Link href="/orders" className="dd-footer-link">My Orders</Link>
               <Link href="/gift-cards" className="dd-footer-link">Gift Cards</Link>
               <Link href="/support" className="dd-footer-link">Help</Link>
@@ -185,7 +186,6 @@ export default function Footer() {
             <h4 className="dd-footer-heading">Drivers</h4>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               <Link href="/signup?role=driver" className="dd-footer-link">Become a Driver</Link>
-              <Link href="/ambassador" className="dd-footer-link">Become an Ambassador</Link>
               <Link href="/login" className="dd-footer-link">Driver Login</Link>
               <Link href="/support/drivers" className="dd-footer-link">Driver Support</Link>
             </div>
