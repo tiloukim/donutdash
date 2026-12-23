@@ -1665,22 +1665,27 @@ export default function HomeClient({ initialSponsors = [] }: { initialSponsors?:
   )
 }
 
-/** An open flat box of a dozen donuts (no emoji exists for one). */
-const DOZEN_ICING = ['#F472B6', '#7B4A2E', '#F7D59C', '#F9A8D4', '#7B4A2E', '#F472B6', '#FFF1D6', '#F7D59C', '#F472B6', '#F7D59C', '#7B4A2E', '#F9A8D4']
+/** A closed pink flat donut box with donuts printed on the lid (no emoji exists for one). */
+const BOX_DONUTS: [number, number, string, string][] = [
+  [25.5, 16.4, '#FFF6EC', '#F472B6'], [39.2, 12.8, '#E9A86A', '#7B4A2E'],
+  [28.1, 23.9, '#FFF6EC', '#E11D74'], [41, 19.8, '#E0337A', '#FDE68A'],
+]
+const BOX_SPRINKLES: [number, number][] = [[-4.2, -1], [3.6, -1.9], [4.3, 1.3], [-3.2, 2], [0.4, -3.1], [-0.6, 3]]
 function DozenBoxIcon() {
   return (
     <svg viewBox="0 0 64 48" width="43" height="32" aria-hidden="true" style={{ display: 'block' }}>
-      <path d="M9 18 L13 3 Q13.5 1.5 15 1.5 H49 Q50.5 1.5 51 3 L55 18 Z" fill="#F9A8D4" stroke="#DB2777" strokeWidth="1.4" strokeLinejoin="round" />
-      <path d="M20 8 H44" stroke="#fff" strokeWidth="2" strokeLinecap="round" opacity=".8" />
-      <rect x="4" y="17" width="56" height="29" rx="3" fill="#fff" stroke="#DB2777" strokeWidth="1.4" />
-      <rect x="7" y="20" width="50" height="23.5" rx="1.5" fill="#FCE7F3" />
-      {[24.5, 32.5, 40.5].flatMap((y, r) => [13.5, 25.8, 38.2, 50.5].map((x, c) => (
-        <g key={`${r}-${c}`}>
-          <circle cx={x} cy={y} r="3.7" fill="#D9984F" />
-          <circle cx={x} cy={y - 0.3} r="3" fill={DOZEN_ICING[r * 4 + c]} />
-          <circle cx={x} cy={y - 0.2} r="1" fill="#FCE7F3" />
+      <polygon points="4,19 27,31 27,41 4,29" fill="#E07FA2" stroke="#C2557E" strokeWidth="1" strokeLinejoin="round" />
+      <polygon points="27,31 61,18 61,28 27,41" fill="#EC93B3" stroke="#C2557E" strokeWidth="1" strokeLinejoin="round" />
+      <ellipse cx="45.7" cy="24.2" rx="3.2" ry="2.2" transform="rotate(-21 45.7 24.2)" fill="#C2557E" />
+      <polygon points="4,19 38,6 61,18 27,31" fill="#F6A5C0" stroke="#C2557E" strokeWidth="1" strokeLinejoin="round" />
+      {BOX_DONUTS.map(([x, y, icing, sprinkle]) => (
+        <g key={`${x}-${y}`} transform={`rotate(-18 ${x} ${y})`}>
+          <ellipse cx={x} cy={y + 1.1} rx="7.4" ry="4.7" fill="#D9984F" />
+          <ellipse cx={x} cy={y} rx="6.7" ry="4.1" fill={icing} />
+          <ellipse cx={x} cy={y} rx="2.1" ry="1.3" fill="#F6A5C0" />
+          {BOX_SPRINKLES.map(([dx, dy]) => <circle key={`${dx}-${dy}`} cx={x + dx} cy={y + dy} r=".6" fill={sprinkle} />)}
         </g>
-      )))}
+      ))}
     </svg>
   )
 }
