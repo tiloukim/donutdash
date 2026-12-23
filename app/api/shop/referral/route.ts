@@ -79,6 +79,14 @@ export async function POST(req: NextRequest) {
   // Get the new shop
   const newShop = await getActiveShop(svc, ddUser.id)
 
+  // One referral program per shop: a shop an ambassador brought in cannot
+  // also take a shop/driver referral credit.
+  if (newShop?.id) {
+    const { data: ambAttr } = await svc.from('dd_referral_attributions')
+      .select('id').eq('subject_type', 'merchant').eq('shop_id', newShop.id).maybeSingle()
+    if (ambAttr) return NextResponse.json({ error: 'You have already used a referral code' }, { status: 400 })
+  }
+
   // Referral codes are signup-time only. Once the shop has any orders,
   // signup is "complete" and codes can no longer be applied retroactively.
   if (newShop?.id) {
@@ -102,6 +110,18 @@ export async function POST(req: NextRequest) {
     .maybeSingle()
 
   if (!referrerByUserCode && !referrerShop) {
+    // Not a driver/shop code — maybe an ambassador's. Ambassadors earn for
+    // shops they bring in; the shop gets no credit from this program.
+    if (newShop?.id) {
+      const { data: amb } = await svc.rpc('dd_amb_attribute_shop', {
+        p_shop: newShop.id, p_code: code, p_source: 'signup_code', p_actor: null,
+      })
+      const r = amb as { ok?: boolean; reason?: string } | null
+      if (r?.ok) return NextResponse.json({ success: true, message: 'Thanks! Your DonutDash ambassador has been credited for bringing you on.' })
+      if (r?.reason === 'self_referral') return NextResponse.json({ error: 'Cannot use your own referral code' }, { status: 400 })
+      if (r?.reason === 'attributed_elsewhere' || r?.reason === 'referred_elsewhere') return NextResponse.json({ error: 'You have already used a referral code' }, { status: 400 })
+      if (r?.reason === 'existing_merchant') return NextResponse.json({ error: 'Referral codes can only be applied during signup' }, { status: 400 })
+    }
     return NextResponse.json({ error: 'Invalid referral code' }, { status: 404 })
   }
 

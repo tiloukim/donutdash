@@ -78,6 +78,40 @@ export async function POST(req: NextRequest) {
     // Delete pageviews
     await svc.from('dd_pageviews').delete().eq('user_id', ddUser.id)
 
+    // Ambassador: archive the W-9 with what DonutDash paid them (same IRS
+    // retention as drivers), and strip the contact details from their
+    // ambassador record. The record itself and its commissions/payouts stay
+    // as financial history; its user_id is cleared by the foreign key.
+    const { data: amb } = await svc.from('dd_ambassadors').select('id').eq('user_id', ddUser.id).maybeSingle()
+    if (amb) {
+      if (ddUser.w9_tax_id && ddUser.role !== 'driver') {
+        const { data: paid } = await svc.from('dd_ambassador_payouts').select('amount_cents, paid_at').eq('ambassador_id', amb.id).eq('status', 'paid')
+        const currentYear = new Date().getFullYear()
+        await svc.from('dd_tax_archive').insert({
+          original_user_id: ddUser.id,
+          legal_name: ddUser.w9_legal_name,
+          business_name: ddUser.w9_business_name,
+          tax_classification: ddUser.w9_tax_classification,
+          w9_address: ddUser.w9_address,
+          w9_city: ddUser.w9_city,
+          w9_state: ddUser.w9_state,
+          w9_zip: ddUser.w9_zip,
+          tax_id_type: ddUser.w9_tax_id_type,
+          tax_id: ddUser.w9_tax_id,
+          w9_submitted_at: ddUser.w9_submitted_at,
+          total_earnings: (paid || []).reduce((sum, p) => sum + Number(p.amount_cents || 0), 0) / 100,
+          total_deliveries: 0,
+          earnings_year: currentYear,
+          retain_until: new Date(currentYear + 4, 11, 31).toISOString(),
+        })
+      }
+      await svc.from('dd_ambassadors').update({
+        status: 'suspended', status_reason: 'Account deleted', phone: null, social_links: [], motivation: null,
+        payout_details: null, admin_notes: null, updated_at: new Date().toISOString(),
+      }).eq('id', amb.id)
+      await svc.from('dd_referral_codes').update({ is_active: false }).eq('ambassador_id', amb.id)
+    }
+
     // Delete the dd_users record
     await svc.from('dd_users').delete().eq('id', ddUser.id)
   }

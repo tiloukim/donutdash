@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { useAuth } from '@/lib/auth-context'
 import Turnstile from '@/components/Turnstile'
 import { MARKETING_SMS_WORDING } from '@/lib/marketing-wording'
+import { ambassadorNextPath } from '@/lib/ambassador/core'
 
 const ROLES = [
   { value: 'customer', label: 'Customer', desc: 'Order delicious donuts' },
@@ -18,6 +19,7 @@ export default function SignupPage() {
   const searchParams = useSearchParams()
   const { supabase, refreshUser } = useAuth()
   const claimShopId = searchParams.get('claim')
+  const nextPath = ambassadorNextPath(searchParams.get('next'))
   const isApp = searchParams.get('app') === '1' || (typeof window !== 'undefined' && !!(window as unknown as Record<string, unknown>).ReactNativeWebView)
   const rolePresetParam = searchParams.get('role')
   const rolePreset: 'customer' | 'driver' | 'shop_owner' | null =
@@ -166,7 +168,7 @@ export default function SignupPage() {
           refresh_token: result.session.refresh_token,
         })
         await refreshUser()
-        router.push('/')
+        router.push(nextPath || '/')
         return
       }
 
@@ -239,7 +241,7 @@ export default function SignupPage() {
         } else if (role === 'driver') {
           router.push('/driver')
         } else {
-          router.push('/')
+          router.push(nextPath || '/')
         }
       }
     } catch {
