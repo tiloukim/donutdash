@@ -1330,7 +1330,7 @@ export default function HomeClient({ initialSponsors = [] }: { initialSponsors?:
                 { key: 'breakfast', label: 'Kolaches', emoji: '🥐' },
                 { key: 'coffee', label: 'Coffee', emoji: '☕' },
                 { key: 'breakfast', label: 'Breakfast', emoji: '🥓' },
-                { key: 'donuts', label: 'Dozen Boxes', emoji: '📦' },
+                { key: 'donuts', label: 'Dozen Boxes', emoji: '' },
               ].map((cat, i) => (
                 <Link key={i} href={`/shops?category=${cat.key}`} onClick={() => track('category_clicked', { category: cat.label })} style={{
                   display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.6rem',
@@ -1338,7 +1338,9 @@ export default function HomeClient({ initialSponsors = [] }: { initialSponsors?:
                   padding: '1.5rem 1rem', textDecoration: 'none', textAlign: 'center',
                   transition: 'transform 0.15s ease, box-shadow 0.15s ease',
                 }}>
-                  <span style={{ fontSize: '2rem', lineHeight: 1 }}>{cat.emoji}</span>
+                  {cat.emoji
+                    ? <span style={{ fontSize: '2rem', lineHeight: 1 }}>{cat.emoji}</span>
+                    : <DozenBoxIcon />}
                   <span style={{ fontWeight: 700, color: '#1A1A2E', fontSize: '0.95rem' }}>{cat.label}</span>
                 </Link>
               ))}
@@ -1660,5 +1662,25 @@ export default function HomeClient({ initialSponsors = [] }: { initialSponsors?:
         }
       `}</style>
     </div>
+  )
+}
+
+/** An open flat box of a dozen donuts (no emoji exists for one). */
+const DOZEN_ICING = ['#F472B6', '#7B4A2E', '#F7D59C', '#F9A8D4', '#7B4A2E', '#F472B6', '#FFF1D6', '#F7D59C', '#F472B6', '#F7D59C', '#7B4A2E', '#F9A8D4']
+function DozenBoxIcon() {
+  return (
+    <svg viewBox="0 0 64 48" width="43" height="32" aria-hidden="true" style={{ display: 'block' }}>
+      <path d="M9 18 L13 3 Q13.5 1.5 15 1.5 H49 Q50.5 1.5 51 3 L55 18 Z" fill="#F9A8D4" stroke="#DB2777" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M20 8 H44" stroke="#fff" strokeWidth="2" strokeLinecap="round" opacity=".8" />
+      <rect x="4" y="17" width="56" height="29" rx="3" fill="#fff" stroke="#DB2777" strokeWidth="1.4" />
+      <rect x="7" y="20" width="50" height="23.5" rx="1.5" fill="#FCE7F3" />
+      {[24.5, 32.5, 40.5].flatMap((y, r) => [13.5, 25.8, 38.2, 50.5].map((x, c) => (
+        <g key={`${r}-${c}`}>
+          <circle cx={x} cy={y} r="3.7" fill="#D9984F" />
+          <circle cx={x} cy={y - 0.3} r="3" fill={DOZEN_ICING[r * 4 + c]} />
+          <circle cx={x} cy={y - 0.2} r="1" fill="#FCE7F3" />
+        </g>
+      )))}
+    </svg>
   )
 }
