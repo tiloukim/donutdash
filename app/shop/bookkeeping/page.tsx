@@ -27,6 +27,19 @@ const card: React.CSSProperties = { background: '#fff', borderRadius: 12, border
 const input: React.CSSProperties = { padding: '10px 12px', borderRadius: 8, border: '1px solid #ddd', fontSize: 14, width: '100%' }
 const btnPrimary: React.CSSProperties = { padding: '10px 20px', borderRadius: 8, background: '#FF1493', color: '#fff', fontWeight: 700, border: 'none', cursor: 'pointer', fontSize: 14 }
 
+// Entry dates are plain calendar days ('YYYY-MM-DD'). new Date() on one
+// parses as UTC midnight — still the previous day in Texas — so entries
+// dated the 1st landed in the month before. Read the month straight off
+// the string instead (0-11).
+const entryMonth = (ymd: string) => Number(String(ymd).slice(5, 7)) - 1
+
+// Today's date on the owner's own clock; toISOString() is UTC and gives
+// tomorrow's date every evening after ~6pm Central.
+const localToday = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export default function ShopBookkeeping() {
   const [tab, setTab] = useState<'dashboard' | 'income' | 'expenses' | 'tax'>('dashboard')
   const [year, setYear] = useState(new Date().getFullYear())
@@ -40,7 +53,7 @@ export default function ShopBookkeeping() {
   // Form states
   const [showForm, setShowForm] = useState(false)
   const [formType, setFormType] = useState<'income' | 'expense'>('expense')
-  const [fDate, setFDate] = useState(new Date().toISOString().slice(0, 10))
+  const [fDate, setFDate] = useState(localToday())
   const [fDesc, setFDesc] = useState('')
   const [fAmount, setFAmount] = useState('')
   const [fCat, setFCat] = useState(EXPENSE_CATEGORIES[0])
@@ -91,7 +104,7 @@ export default function ShopBookkeeping() {
       if (!desc && lines.length > 0) desc = lines[0].replace(/[^a-zA-Z0-9\s&'.-]/g, '').trim().slice(0, 40)
 
       // 2. Extract date
-      let date = new Date().toISOString().slice(0, 10)
+      let date = localToday()
       const monthNames: Record<string, string> = { JAN:'01',FEB:'02',MAR:'03',APR:'04',MAY:'05',JUN:'06',JUL:'07',AUG:'08',SEP:'09',OCT:'10',NOV:'11',DEC:'12' }
       let dateFound = false
       for (const line of lines) {
@@ -126,7 +139,7 @@ export default function ShopBookkeeping() {
       setScanResult({ date, desc, amount, category: cat })
     } catch (err) {
       console.error('OCR error:', err)
-      setScanResult({ date: new Date().toISOString().slice(0, 10), desc: '', amount: '', category: 'Other' })
+      setScanResult({ date: localToday(), desc: '', amount: '', category: 'Other' })
     }
     setScanning(false)
   }
@@ -169,7 +182,7 @@ export default function ShopBookkeeping() {
   useEffect(() => { fetchData() }, [fetchData])
 
   const resetForm = () => {
-    setFDate(new Date().toISOString().slice(0, 10)); setFDesc(''); setFAmount('')
+    setFDate(localToday()); setFDesc(''); setFAmount('')
     setFCat(formType === 'expense' ? EXPENSE_CATEGORIES[0] : INCOME_CATEGORIES[0])
     setFSource(''); setFNotes(''); setEditingId(null); setShowForm(false)
   }
@@ -225,8 +238,8 @@ export default function ShopBookkeeping() {
   // Monthly breakdown for dashboard
   const monthlyData = MONTHS.map((_, i) => {
     const ddIncome = ordersByMonth[i]?.total || 0
-    const manIncome = entries.filter(e => e.type === 'income' && new Date(e.date).getMonth() === i).reduce((s, e) => s + e.amount, 0)
-    const exp = entries.filter(e => e.type === 'expense' && new Date(e.date).getMonth() === i).reduce((s, e) => s + e.amount, 0)
+    const manIncome = entries.filter(e => e.type === 'income' && entryMonth(e.date) === i).reduce((s, e) => s + e.amount, 0)
+    const exp = entries.filter(e => e.type === 'expense' && entryMonth(e.date) === i).reduce((s, e) => s + e.amount, 0)
     return { month: MONTHS[i], income: ddIncome + manIncome, ddIncome, manIncome, expenses: exp, profit: ddIncome + manIncome - exp }
   })
 
