@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { canAccessAdminPortal } from '@/lib/admin-auth'
 import { BASE_DELIVERY_PAY, PER_MILE_PAY, resolveCommissionRate, SHOP_PAYABLE_ORDER_FILTER } from '@/lib/constants'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
+import { DEFAULT_TIMEZONE, zonedMidnightUtc, zonedParts } from '@/lib/timezone'
 
 export async function GET(req: NextRequest) {
   const supabase = await createClient()
@@ -15,35 +17,40 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
   const period = searchParams.get('period') || 'week' // week, month, all
 
-  // Calculate date range
-  const now = new Date()
+  // Calculate date range — Sunday / the 1st at midnight Central (the
+  // server runs in UTC).
+  const z = zonedParts(new Date(), DEFAULT_TIMEZONE)
   let startDate: string | null = null
   if (period === 'week') {
-    const d = new Date(now)
-    d.setDate(d.getDate() - d.getDay()) // Start of week (Sunday)
-    d.setHours(0, 0, 0, 0)
-    startDate = d.toISOString()
+    startDate = zonedMidnightUtc(z.year, z.month, z.day - z.weekday, DEFAULT_TIMEZONE).toISOString()
   } else if (period === 'month') {
-    const d = new Date(now.getFullYear(), now.getMonth(), 1)
-    startDate = d.toISOString()
+    startDate = zonedMidnightUtc(z.year, z.month, 1, DEFAULT_TIMEZONE).toISOString()
   }
 
   // Fetch delivered orders with shop info. Filter to delivery + pickup
   // only — POS walk-ins don't have a platform commission (shop keeps
-  // 100%) and shouldn't appear in shop payout calculations.
-  let ordersQuery = svc.from('dd_orders')
-    .select('id, subtotal, delivery_fee, service_fee, tip, total, commission_pct, refund_amount, shop_id, created_at, shop:dd_shops!shop_id(id, name)')
-    .or(SHOP_PAYABLE_ORDER_FILTER)
-    .in('order_type', ['delivery', 'pickup'])
-  if (startDate) ordersQuery = ordersQuery.gte('created_at', startDate)
-  const { data: orders } = await ordersQuery
+  // 100%) and shouldn't appear in shop payout calculations. Paged: the
+  // "all" period passes 1,000 rows.
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const orders = await fetchAllRows<any>((a, b) => {
+    let q = svc.from('dd_orders')
+      .select('id, subtotal, delivery_fee, service_fee, tip, total, commission_pct, refund_amount, shop_id, created_at, shop:dd_shops!shop_id(id, name)')
+      .or(SHOP_PAYABLE_ORDER_FILTER)
+      .in('order_type', ['delivery', 'pickup'])
+    if (startDate) q = q.gte('created_at', startDate)
+    return q.order('id').range(a, b)
+  })
 
   // Fetch completed deliveries with driver info
-  let deliveriesQuery = svc.from('dd_deliveries')
-    .select('id, order_id, driver_id, driver_earnings, base_pay, distance_miles, delivered_at, driver:dd_users!driver_id(id, name, phone, email)')
-    .eq('status', 'delivered')
-  if (startDate) deliveriesQuery = deliveriesQuery.gte('delivered_at', startDate)
-  const { data: deliveries } = await deliveriesQuery
+  const deliveries = await fetchAllRows<any>((a, b) => {
+    let q = svc.from('dd_deliveries')
+      .select('id, order_id, driver_id, driver_earnings, base_pay, distance_miles, delivered_at, driver:dd_users!driver_id(id, name, phone, email)')
+      .eq('status', 'delivered')
+    if (startDate) q = q.gte('delivered_at', startDate)
+    return q.order('id').range(a, b)
+  })
+  /* eslint-enable @typescript-eslint/no-explicit-any */
+  const ordersById = new Map(orders.map(o => [o.id, o]))
 
   // Aggregate shop payouts. Refunds are applied proportionally: if R/T
   // of the order was refunded, the shop's effective subtotal drops by
@@ -76,7 +83,7 @@ export async function GET(req: NextRequest) {
     const existing = driverMap.get(driverId) || { name: driver?.name || 'Unknown', phone: driver?.phone || '', email: driver?.email || '', deliveries: 0, earnings: 0, tips: 0, basePay: 0 }
     existing.deliveries += 1
     // Trust stored earnings; only recompute when missing (one-way + current constants).
-    const order = (orders || []).find(o => o.id === del.order_id)
+    const order = ordersById.get(del.order_id)
     const tip = Number(order?.tip || 0)
     const stored = Number(del.driver_earnings) || 0
     const basePay = Number(del.base_pay) || BASE_DELIVERY_PAY

@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
+import { deliveryEarnings } from '@/lib/driver-balance'
+import { DEFAULT_TIMEZONE, zonedParts } from '@/lib/timezone'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 
 export async function POST(req: NextRequest) {
@@ -22,17 +25,31 @@ export async function POST(req: NextRequest) {
   if (ddUser) {
     // If driver, archive tax data before deletion (IRS 4-year retention)
     if (ddUser.role === 'driver' && ddUser.w9_tax_id) {
-      // Calculate total earnings
-      const { data: earnings } = await svc.from('dd_orders')
-        .select('driver_payout, created_at')
+      // Earnings per tax year, from the deliveries themselves (the same
+      // figure payouts and 1099s use). This used to read
+      // dd_orders.driver_payout — a column that does not exist — so the
+      // query failed and every archive recorded $0 and 0 deliveries.
+      // Paged: a long-time driver has more than 1,000 deliveries.
+      const deliveries = await fetchAllRows<{ driver_earnings: number | null; base_pay: number | null; distance_miles: number | null; order: unknown; delivered_at: string | null }>((a, b) => svc
+        .from('dd_deliveries')
+        .select('id, driver_earnings, base_pay, distance_miles, delivered_at, order:dd_orders(tip)')
         .eq('driver_id', ddUser.id)
-        .not('driver_payout', 'is', null)
+        .eq('status', 'delivered')
+        .order('id').range(a, b) as unknown as PromiseLike<{ data: { driver_earnings: number | null; base_pay: number | null; distance_miles: number | null; order: unknown; delivered_at: string | null }[] | null; error: { message: string } | null }>)
 
-      const currentYear = new Date().getFullYear()
-      const totalEarnings = (earnings || []).reduce((sum, o) => sum + (Number(o.driver_payout) || 0), 0)
-      const totalDeliveries = (earnings || []).length
+      const currentYear = zonedParts(new Date(), DEFAULT_TIMEZONE).year
+      const byYear = new Map<number, { earnings: number; count: number }>()
+      for (const d of deliveries) {
+        const y = d.delivered_at ? zonedParts(d.delivered_at, DEFAULT_TIMEZONE).year : currentYear
+        const cur = byYear.get(y) ?? { earnings: 0, count: 0 }
+        cur.earnings += deliveryEarnings(d)
+        cur.count += 1
+        byYear.set(y, cur)
+      }
+      if (byYear.size === 0) byYear.set(currentYear, { earnings: 0, count: 0 })
 
-      await svc.from('dd_tax_archive').insert({
+      // One archive row per tax year, each kept four years past that year.
+      const { error: archiveErr } = await svc.from('dd_tax_archive').insert([...byYear.entries()].map(([year, t]) => ({
         original_user_id: ddUser.id,
         legal_name: ddUser.w9_legal_name,
         business_name: ddUser.w9_business_name,
@@ -44,11 +61,16 @@ export async function POST(req: NextRequest) {
         tax_id_type: ddUser.w9_tax_id_type,
         tax_id: ddUser.w9_tax_id,
         w9_submitted_at: ddUser.w9_submitted_at,
-        total_earnings: totalEarnings,
-        total_deliveries: totalDeliveries,
-        earnings_year: currentYear,
-        retain_until: new Date(currentYear + 4, 11, 31).toISOString(),
-      })
+        total_earnings: Math.round(t.earnings * 100) / 100,
+        total_deliveries: t.count,
+        earnings_year: year,
+        retain_until: new Date(Math.max(year, currentYear) + 4, 11, 31).toISOString(),
+      })))
+      // Never delete a driver whose tax record failed to save.
+      if (archiveErr) {
+        console.error('[account/delete] tax archive failed', archiveErr.message)
+        return NextResponse.json({ error: 'Could not archive tax records. Please contact support.' }, { status: 500 })
+      }
 
       // Delete driver documents
       await svc.from('dd_driver_documents').delete().eq('driver_id', ddUser.id)

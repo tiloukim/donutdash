@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchAllByKeyset, fetchInChunks, PAGE_SIZE } from '@/lib/supabase/fetch-all'
 import { authorizeForShop } from '@/lib/pos-shop-auth'
 import { getNeteviaClientForShop } from '@/lib/netevia'
 
@@ -39,16 +40,26 @@ export async function POST(req: NextRequest) {
   // Sum unsettled approved txns so we have a "what we expected" number
   // to compare against Netevia's batch report. Mismatch surfaces as a
   // discrepancy alert on the admin dashboard.
-  const { data: unsettled, error: sumErr } = await a.svc
-    .from('dd_payments')
-    .select('id, amount_cents, kind')
-    .eq('shop_id', body.shop_id)
-    .eq('status', 'approved')
-    .is('batch_id', null)
-  if (sumErr) {
-    return NextResponse.json({ error: sumErr.message }, { status: 500 })
+  //
+  // Paged: if settlement lapses for a while, a busy shop passes 1,000
+  // unsettled payments and a single select would under-sum the batch.
+  let unsettled: { id: string; amount_cents: number; kind: string }[]
+  try {
+    // Keyset, not offset: payments keep arriving while we read.
+    unsettled = await fetchAllByKeyset<{ id: string; amount_cents: number; kind: string }>((after) => {
+      let q = a.svc
+        .from('dd_payments')
+        .select('id, amount_cents, kind')
+        .eq('shop_id', body.shop_id)
+        .eq('status', 'approved')
+        .is('batch_id', null)
+      if (after) q = q.gt('id', after)
+      return q.order('id').limit(PAGE_SIZE)
+    })
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
   }
-  if (!unsettled || unsettled.length === 0) {
+  if (unsettled.length === 0) {
     return NextResponse.json({ error: 'Nothing to settle' }, { status: 409 })
   }
 
@@ -97,10 +108,11 @@ export async function POST(req: NextRequest) {
   // Link the txns into the new batch row in one update. If this
   // partially fails, the webhook (transaction.settled) will fill in
   // any missing batch_id values as Netevia confirms each one.
-  await a.svc
-    .from('dd_payments')
-    .update({ batch_id: batch.id })
-    .in('id', unsettled.map((p) => p.id))
+  // Chunked: every id goes in the request URL, and ~1,000 UUIDs overflow it.
+  await fetchInChunks(unsettled.map((p) => p.id), async (ids) => {
+    await a.svc.from('dd_payments').update({ batch_id: batch.id }).in('id', ids)
+    return []
+  })
 
   return NextResponse.json({
     batch: {

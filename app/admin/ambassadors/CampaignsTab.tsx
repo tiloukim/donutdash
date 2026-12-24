@@ -6,13 +6,20 @@ import { api, btn, card, inputStyle, when, Pill, Empty, Notice } from './shared'
 interface Material { title: string; url: string; kind: string }
 interface Campaign { id: string; name: string; slug: string; description: string | null; destination_path: string; materials: Material[]; starts_at: string | null; ends_at: string | null; is_active: boolean; created_at: string }
 
+// YYYY-MM-DD of a timestamp in the admin's own timezone. Slicing the UTC
+// string read 11:59pm Central as the next day, so each save moved the end.
+const localYmd = (iso: string | null) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 const blank = { id: '', name: '', slug: '', description: '', destination_path: '/', starts_at: '', ends_at: '', is_active: true, materials: '' }
 type Form = typeof blank
 
 function toForm(c: Campaign): Form {
   return {
     id: c.id, name: c.name, slug: c.slug, description: c.description ?? '', destination_path: c.destination_path,
-    starts_at: c.starts_at?.slice(0, 10) ?? '', ends_at: c.ends_at?.slice(0, 10) ?? '', is_active: c.is_active,
+    starts_at: localYmd(c.starts_at), ends_at: localYmd(c.ends_at), is_active: c.is_active,
     materials: (c.materials ?? []).map((m) => `${m.title} | ${m.url} | ${m.kind}`).join('\n'),
   }
 }
@@ -38,8 +45,9 @@ export default function CampaignsTab() {
     })
     const json = {
       ...form, materials,
-      starts_at: form.starts_at ? `${form.starts_at}T00:00:00-06:00` : null,
-      ends_at: form.ends_at ? `${form.ends_at}T23:59:59-06:00` : null,
+      // The admin's own local midnight (DST-aware), not a fixed -06:00.
+      starts_at: form.starts_at ? new Date(`${form.starts_at}T00:00:00`).toISOString() : null,
+      ends_at: form.ends_at ? new Date(`${form.ends_at}T23:59:59.999`).toISOString() : null,
     }
     try {
       await api('/api/admin/ambassadors/campaigns', { method: form.id ? 'PATCH' : 'POST', json })

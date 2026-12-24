@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
 import { normalizeSocialLink, maskName } from '@/lib/ambassador/core'
 import { isPayoutMethod } from '@/lib/ambassador/payouts'
 import { currentUser } from '@/lib/ambassador/server'
@@ -82,11 +83,13 @@ export async function GET(req: NextRequest) {
 
   // Who they referred — first name and initial only, never contact details.
   const earnedBy = new Map<string, { orders: number; cents: number }>()
-  const { data: attrEarnings } = await svc.from('dd_commission_ledger')
-    .select('attribution_id, shop_id, kind, amount_cents')
+  // Paged: an active ambassador passes 1,000 ledger entries.
+  const attrEarnings = await fetchAllRows<{ attribution_id: string | null; shop_id: string | null; kind: string; amount_cents: number }>((a, b) => svc.from('dd_commission_ledger')
+    .select('id, attribution_id, shop_id, kind, amount_cents')
     .eq('ambassador_id', amb.id).neq('status', 'reversed').gt('amount_cents', 0)
     .in('kind', ['first_order', 'repeat_order', 'merchant_active', 'merchant_pos_paid'])
-  for (const e of attrEarnings ?? []) {
+    .order('id').range(a, b))
+  for (const e of attrEarnings) {
     const k = e.attribution_id ?? `shop:${e.shop_id}`
     const cur = earnedBy.get(k) ?? { orders: 0, cents: 0 }
     if (e.kind === 'first_order' || e.kind === 'repeat_order') cur.orders++
@@ -97,8 +100,8 @@ export async function GET(req: NextRequest) {
   const attrs = (attributions.data ?? []) as unknown as AttrRow[]
   const merchantIds = new Map<string, string>()
   if (attrs.some((a) => a.subject_type === 'merchant')) {
-    const { data: m } = await svc.from('dd_referral_attributions').select('id, shop_id').eq('ambassador_id', amb.id).eq('subject_type', 'merchant')
-    for (const r of m ?? []) merchantIds.set(r.id, r.shop_id)
+    const m = await fetchAllRows<{ id: string; shop_id: string }>((a, b) => svc.from('dd_referral_attributions').select('id, shop_id').eq('ambassador_id', amb.id).eq('subject_type', 'merchant').order('id').range(a, b))
+    for (const r of m) merchantIds.set(r.id, r.shop_id)
   }
   const referrals = attrs.map((a) => {
     const earned = a.subject_type === 'customer' ? earnedBy.get(a.id) : earnedBy.get(`shop:${merchantIds.get(a.id)}`)
@@ -108,9 +111,10 @@ export async function GET(req: NextRequest) {
   })
 
   const now = Date.now()
-  const { data: bonusRows } = await svc.from('dd_commission_ledger').select('metadata')
+  const bonusRows = await fetchAllRows<{ metadata: unknown }>((a, b) => svc.from('dd_commission_ledger').select('id, metadata')
     .eq('ambassador_id', amb.id).eq('kind', 'challenge_bonus').neq('status', 'reversed')
-  const completedIds = new Set((bonusRows ?? []).map((b) => String((b.metadata as { challenge_id?: string })?.challenge_id ?? '')))
+    .order('id').range(a, b))
+  const completedIds = new Set(bonusRows.map((b) => String((b.metadata as { challenge_id?: string })?.challenge_id ?? '')))
   const liveChallenges = await Promise.all((challenges.data ?? [])
     .filter((c) => (!c.starts_at || new Date(c.starts_at).getTime() <= now + 14 * 86400_000) && (!c.ends_at || new Date(c.ends_at).getTime() > now))
     .map(async (c) => {

@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { resolveCommissionRate } from '@/lib/constants'
 import { resolveOwnerShop as getActiveShop } from '@/lib/shop-auth'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
+import { timeZoneForState, zonedMidnightUtc, zonedParts } from '@/lib/timezone'
 
 export async function GET() {
   const supabase = await createClient()
@@ -18,40 +20,40 @@ export async function GET() {
 
   const now = new Date()
 
-  // Today: start of day in UTC
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString()
+  // Day/week/month boundaries are midnight in the SHOP's timezone. The
+  // server runs in UTC, where "today" would start at 6pm the day before.
+  const tz: string = shop.timezone || timeZoneForState(shop.state)
+  const z = zonedParts(now, tz)
+  const todayStart = zonedMidnightUtc(z.year, z.month, z.day, tz).toISOString()
+  const weekStartStr = zonedMidnightUtc(z.year, z.month, z.day - z.weekday, tz).toISOString() // Sunday
+  const monthStart = zonedMidnightUtc(z.year, z.month, 1, tz).toISOString()
 
-  // This week: start of most recent Monday (or Sunday — use Sunday for simplicity)
-  const dayOfWeek = now.getDay()
-  const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek)
-  const weekStartStr = weekStart.toISOString()
-
-  // This month: start of month
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
-
-  // 30 days ago
+  // Fetch window covers this month even on the 31st (30 days back would
+  // miss the 1st) and the last 4 weeks.
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString()
-
-  // 4 weeks ago (28 days)
-  const fourWeeksAgo = new Date(now.getTime() - 28 * 24 * 60 * 60 * 1000).toISOString()
+  const fetchFrom = monthStart < thirtyDaysAgo ? monthStart : thirtyDaysAgo
 
   // Fetch all non-cancelled delivery+pickup orders from last 30 days.
   // POS walk-ins (order_type='pos_walkin') don't pass through platform
   // commission — shop already kept 100% at the register — so they
   // belong in /api/shop/bookkeeping (all-sales view) but NOT here
   // (this view drives the "platform owes you X" payout estimate).
-  const { data: orders, error } = await svc
-    .from('dd_orders')
-    .select('id, created_at, status, subtotal, total, commission_pct, refund_amount, dd_order_items(id)')
-    .eq('shop_id', shop.id)
-    .neq('status', 'cancelled')
-    .in('order_type', ['delivery', 'pickup'])
-    .gte('created_at', thirtyDaysAgo)
-    .order('created_at', { ascending: false })
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-
-  const allOrders = orders || []
+  type Row = { id: string; created_at: string; status: string; subtotal: number | null; total: number | null; commission_pct: number | null; refund_amount: number | null; dd_order_items: { id: string }[] | null }
+  let allOrders: Row[]
+  try {
+    allOrders = await fetchAllRows<Row>((a, b) => svc
+      .from('dd_orders')
+      .select('id, created_at, status, subtotal, total, commission_pct, refund_amount, dd_order_items(id)')
+      .eq('shop_id', shop.id)
+      .neq('status', 'cancelled')
+      .in('order_type', ['delivery', 'pickup'])
+      .gte('created_at', fetchFrom)
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(a, b))
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+  }
 
   // Effective subtotal after partial refunds (disputes, etc.). The refund is
   // applied proportionally — if the customer was refunded R out of total T,
@@ -117,7 +119,8 @@ export async function GET() {
     const weekOrdersFiltered = allOrders.filter(o => o.created_at >= wStartStr && o.created_at < wEndStr)
     const total = sumSubtotals(weekOrdersFiltered)
     const earnings = Math.round(sumEarnings(weekOrdersFiltered) * 100) / 100
-    const label = `${wStart.getMonth() + 1}/${wStart.getDate()}`
+    const ws = zonedParts(wStart, tz)
+    const label = `${ws.month}/${ws.day}`
     weeklyTotals.push({ weekLabel: label, total: Math.round(total * 100) / 100, earnings })
   }
 

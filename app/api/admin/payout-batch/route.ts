@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { BASE_DELIVERY_PAY, PER_MILE_PAY, resolveCommissionRate, isDriverPayoutExcluded, SHOP_PAYABLE_ORDER_FILTER } from '@/lib/constants'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
+import { capDriverBatchAmounts } from '@/lib/driver-balance'
 import { notifyAdmins } from '@/lib/sms'
 import { notifyPayoutBatchReady } from '@/lib/payout-week'
 
@@ -58,9 +60,11 @@ export async function GET() {
 
   const list = batches || []
   const ids = list.map(b => b.id)
-  const { data: allItems } = ids.length
-    ? await svc.from('dd_payout_items').select('batch_id, status, amount').in('batch_id', ids)
-    : { data: [] as Array<{ batch_id: string; status: string; amount: number }> }
+  // 20 batches × every driver and shop easily passes one 1,000-row page.
+  const allItems = ids.length
+    ? await fetchAllRows<{ batch_id: string; status: string; amount: number }>((a, b) => svc.from('dd_payout_items')
+        .select('id, batch_id, status, amount').in('batch_id', ids).order('id').range(a, b))
+    : []
 
   const round = (n: number) => Math.round(n * 100) / 100
   const agg = new Map<string, { itemCount: number; paidCount: number; pendingCount: number; skippedCount: number; paidAmount: number; pendingAmount: number }>()
@@ -150,7 +154,8 @@ export async function POST(req: NextRequest) {
     }
 
     // Fetch delivered orders for this week
-    const { data: orders } = await svc.from('dd_orders')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- row shape as the select below
+    const orders = await fetchAllRows<any>((a, b) => svc.from('dd_orders')
       .select('id, subtotal, total, refund_amount, shop_id, tip, status, commission_pct')
       .or(SHOP_PAYABLE_ORDER_FILTER)
       // POS walk-ins are cash the shop already has in the drawer; paying them
@@ -161,23 +166,30 @@ export async function POST(req: NextRequest) {
       .in('order_type', ['delivery', 'pickup'])
       .gte('created_at', weekStart.toISOString())
       .lte('created_at', weekEnd.toISOString())
+      .order('id').range(a, b))
 
     // Fetch completed deliveries for this week
-    const { data: deliveries } = await svc.from('dd_deliveries')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- row shape as the select below
+    const deliveries = await fetchAllRows<any>((a, b) => svc.from('dd_deliveries')
       .select('id, order_id, driver_id, driver_earnings, base_pay, distance_miles, delivered_at, order:dd_orders(tip)')
       .eq('status', 'delivered')
       .gte('delivered_at', weekStart.toISOString())
       .lte('delivered_at', weekEnd.toISOString())
+      .order('id').range(a, b))
 
     // Fetch all drivers and shop owners with their payout details (all methods,
     // not just bank — a PayPal/Venmo recipient must not show as "no info").
-    const { data: allUsers } = await svc.from('dd_users')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- row shape as the select below
+    const allUsers = await fetchAllRows<any>((a, b) => svc.from('dd_users')
       .select('id, name, email, role, payout_method, bank_account_holder, bank_routing_number, bank_account_number, paypal_email, venmo_handle, cashapp_handle')
       .in('role', ['driver', 'shop_owner'])
+      .order('id').range(a, b))
 
     // Fetch shops
-    const { data: shops } = await svc.from('dd_shops')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- row shape as the select below
+    const shops = await fetchAllRows<any>((a, b) => svc.from('dd_shops')
       .select('id, name, owner_id')
+      .order('id').range(a, b))
 
     const userMap = new Map((allUsers || []).map(u => [u.id, u]))
     const shopsByOwner = new Map((shops || []).map(s => [s.owner_id, s]))
@@ -204,6 +216,11 @@ export async function POST(req: NextRequest) {
       existing.tips += tip
       driverEarnings.set(del.driver_id, existing)
     }
+
+    // Never pay a driver more than they are still owed: instant cash-outs
+    // taken during the week (and any earlier batch items) come off first.
+    const heldBack = await capDriverBatchAmounts(svc, driverEarnings, weekEnd)
+    const heldBackBy = new Map(heldBack.map(h => [h.driverId, h]))
 
     // Calculate shop payouts. Partial refunds (disputes) reduce the effective
     // subtotal proportionally so the shop's clawback matches the refund ratio.
@@ -253,7 +270,10 @@ export async function POST(req: NextRequest) {
         user_id: driverId,
         user_type: 'driver',
         amount: Math.round(data.amount * 100) / 100,
-        earnings_breakdown: { deliveries: data.deliveries, basePay: data.basePay, tips: data.tips },
+        earnings_breakdown: {
+          deliveries: data.deliveries, basePay: data.basePay, tips: data.tips,
+          ...(heldBackBy.has(driverId) ? { week_earned: heldBackBy.get(driverId)!.week, reduced_for_prior_payouts: true } : {}),
+        },
         bank_info: driverUser ? {
           method: driverUser.payout_method || 'ach',
           holder: driverUser.bank_account_holder,

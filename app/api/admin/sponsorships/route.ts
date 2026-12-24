@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
+import { DEFAULT_TIMEZONE, zonedMidnightUtc, zonedParts } from '@/lib/timezone'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { canAccessAdminPortal, isAdmin } from '@/lib/admin-auth'
 
@@ -18,12 +20,15 @@ export async function GET() {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
-  const { data: orders } = await svc
+  /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+  const orders = await fetchAllRows<any>((a, b) => svc
     .from('dd_sponsorship_orders')
     .select('id, shop_id, plan, amount, days, starts_at, ends_at, created_at, shop:dd_shops!shop_id(name)')
     .order('created_at', { ascending: false })
+    .order('id')
+    .range(a, b))
 
-  const rows = (orders || []).map(o => ({
+  const rows = orders.map(o => ({
     id: o.id,
     shop_name: (o.shop as { name?: string } | null)?.name ?? 'Unknown shop',
     plan: o.plan,
@@ -35,7 +40,8 @@ export async function GET() {
   }))
 
   const now = Date.now()
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()
+  const z = zonedParts(new Date(), DEFAULT_TIMEZONE)
+  const monthStart = zonedMidnightUtc(z.year, z.month, 1, DEFAULT_TIMEZONE).getTime() // midnight Central
   const thirtyAgo = now - 30 * 24 * 60 * 60 * 1000
 
   const sum = (list: typeof rows) => Math.round(list.reduce((s, r) => s + r.amount, 0) * 100) / 100

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { canAccessAdminPortal } from '@/lib/admin-auth'
 
@@ -36,16 +37,23 @@ export async function GET(req: NextRequest) {
   }
 
   // List all shops with conversations
-  const { data: allMessages, error } = await svc
-    .from('dd_support_messages')
-    .select('shop_id, sender_role, is_read, created_at, message, shop:dd_shops!shop_id(name)')
-    .order('created_at', { ascending: false })
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  // Paged so older conversations and their unread counts aren't dropped.
+  /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+  let allMessages: any[]
+  try {
+    allMessages = await fetchAllRows((a, b) => svc
+      .from('dd_support_messages')
+      .select('shop_id, sender_role, is_read, created_at, message, shop:dd_shops!shop_id(name)')
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(a, b))
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+  }
 
   // Group by shop
   const shopMap = new Map<string, { shop_id: string; shop_name: string; last_message: string; last_at: string; unread: number }>()
-  for (const m of allMessages || []) {
+  for (const m of allMessages) {
     if (!shopMap.has(m.shop_id)) {
       shopMap.set(m.shop_id, {
         shop_id: m.shop_id,

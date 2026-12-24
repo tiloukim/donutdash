@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchAllRows, fetchInChunks } from '@/lib/supabase/fetch-all'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { canAccessAdminPage, isAdmin } from '@/lib/admin-auth'
 
@@ -26,18 +27,25 @@ export async function GET() {
     const { data: ddUser } = await svc.from('dd_users').select('*').eq('auth_id', user.id).single()
     if (!ddUser || !canAccessAdminPage(ddUser.role, '/admin/users')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-    const { data: users, error } = await svc
-      .from('dd_users')
-      .select('*')
-      .order('created_at', { ascending: false })
-
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    // Every user, paged — one select stops at 1,000 and the rest of the
+    // customer base silently vanished from the admin list.
+    let users: (Record<string, unknown> & { id: string })[]
+    try {
+      users = await fetchAllRows<Record<string, unknown> & { id: string }>((a, b) => svc
+        .from('dd_users')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(a, b))
+    } catch (e) {
+      return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+    }
 
     // SSN / bank details are admin-only — strip them for other manager tiers.
     const SENSITIVE = ['w9_tax_id', 'w9_tax_id_type', 'w9_legal_name', 'w9_business_name', 'w9_address', 'w9_city', 'w9_state', 'w9_zip', 'bank_account_number', 'bank_routing_number', 'bank_account_holder']
     const out = isAdmin(ddUser.role)
-      ? (users || [])
-      : (users || []).map(u => { const c = { ...u } as Record<string, unknown>; for (const k of SENSITIVE) delete c[k]; return c })
+      ? users
+      : users.map(u => { const c: Record<string, unknown> & { id: string } = { ...u }; for (const k of SENSITIVE) delete c[k]; return c })
 
     // Attach each user's address for the admin detail view. Saved addresses live
     // in dd_addresses; guests usually only have an address on their latest order.
@@ -45,18 +53,25 @@ export async function GET() {
     const savedByUser = new Map<string, { address: string; city: string; state: string; zip: string }>()
     const orderByUser = new Map<string, { delivery_address: string; delivery_city: string | null }>()
     if (userIds.length > 0) {
-      const { data: addrs } = await svc.from('dd_addresses')
-        .select('user_id, address, city, state, zip, is_default')
-        .in('user_id', userIds)
-      for (const a of addrs || []) {
+      // Ids go in the request URL: chunked so thousands of users don't
+      // overflow it, and each chunk paged.
+      type Addr = { user_id: string; address: string; city: string; state: string; zip: string; is_default: boolean }
+      const addrs = await fetchInChunks<Addr, string>(userIds, (ids) => fetchAllRows<Addr>((a, b) => svc.from('dd_addresses')
+        .select('id, user_id, address, city, state, zip, is_default')
+        .in('user_id', ids)
+        .order('id').range(a, b)))
+      for (const a of addrs) {
         if (a.is_default || !savedByUser.has(a.user_id)) savedByUser.set(a.user_id, { address: a.address, city: a.city, state: a.state, zip: a.zip })
       }
-      const { data: orders } = await svc.from('dd_orders')
-        .select('customer_id, delivery_address, delivery_city, created_at')
-        .in('customer_id', userIds)
+      type LastAddr = { customer_id: string | null; delivery_address: string; delivery_city: string | null }
+      const orders = await fetchInChunks<LastAddr, string>(userIds, (ids) => fetchAllRows<LastAddr>((a, b) => svc.from('dd_orders')
+        .select('id, customer_id, delivery_address, delivery_city, created_at')
+        .in('customer_id', ids)
         .not('delivery_address', 'is', null)
         .order('created_at', { ascending: false })
-      for (const o of orders || []) {
+        .order('id')
+        .range(a, b)))
+      for (const o of orders) {
         if (o.customer_id && !orderByUser.has(o.customer_id)) orderByUser.set(o.customer_id, { delivery_address: o.delivery_address, delivery_city: o.delivery_city })
       }
     }

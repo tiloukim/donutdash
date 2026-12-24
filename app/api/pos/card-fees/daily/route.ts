@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
+import { DEFAULT_TIMEZONE, zonedMidnightUtc, zonedParts } from '@/lib/timezone'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { POS_CARD_TRANSACTION_FEE } from '@/lib/constants'
 
@@ -34,33 +36,41 @@ async function authorize(req: NextRequest): Promise<{ ok: true } | { ok: false; 
   return { ok: true }
 }
 
-// YYYY-MM-DD → [startUtc, endUtc) covering that whole UTC day.
+// YYYY-MM-DD → [start, end) covering that whole day in Central time (the
+// shops' day; a UTC day put every sale after ~6pm on the next day).
 function dayBounds(date: string): { from: string; to: string } | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
-  const start = new Date(`${date}T00:00:00.000Z`)
+  const [y, m, d] = date.split('-').map(Number)
+  const start = zonedMidnightUtc(y, m, d, DEFAULT_TIMEZONE)
   if (Number.isNaN(start.getTime())) return null
-  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000)
-  return { from: start.toISOString(), to: end.toISOString() }
+  return { from: start.toISOString(), to: zonedMidnightUtc(y, m, d + 1, DEFAULT_TIMEZONE).toISOString() }
 }
 
 export async function GET(req: NextRequest) {
   const a = await authorize(req)
   if (!a.ok) return NextResponse.json({ error: a.error }, { status: a.status })
 
-  const dateParam = req.nextUrl.searchParams.get('date') || new Date().toISOString().slice(0, 10)
+  const dateParam = req.nextUrl.searchParams.get('date') || zonedParts(new Date(), DEFAULT_TIMEZONE).ymd
   const bounds = dayBounds(dateParam)
   if (!bounds) return NextResponse.json({ error: 'date must be YYYY-MM-DD' }, { status: 400 })
   const shopId = req.nextUrl.searchParams.get('shop_id')
 
   const svc = createServiceClient()
-  let q = svc
-    .from('dd_pos_card_fees')
-    .select('shop_id, amount, fee_flat, fee_pct, base_amount')
-    .gte('created_at', bounds.from)
-    .lt('created_at', bounds.to)
-  if (shopId) q = q.eq('shop_id', shopId)
-  const { data, error } = await q
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  // Paged: platform-wide, a busy day passes 1,000 card sales.
+  let data: unknown[]
+  try {
+    data = await fetchAllRows<unknown>((a, b) => {
+      let q = svc
+        .from('dd_pos_card_fees')
+        .select('shop_id, amount, fee_flat, fee_pct, base_amount')
+        .gte('created_at', bounds.from)
+        .lt('created_at', bounds.to)
+      if (shopId) q = q.eq('shop_id', shopId)
+      return q.order('id').range(a, b)
+    })
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+  }
 
   // Aggregate per shop. Flat and percentage halves are kept apart as well as
   // summed — they're negotiated separately, and a single blended number can't

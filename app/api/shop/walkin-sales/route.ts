@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { resolveOwnerShop as getActiveShop } from '@/lib/shop-auth'
 import { resolveCommissionRate } from '@/lib/constants'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
 
 // GET /api/shop/walkin-sales?from=YYYY-MM-DD&to=YYYY-MM-DD&limit=n
 //
@@ -44,21 +45,6 @@ function dayRange(from: string, to: string, offsetMinutes: number) {
   const end = mk(to, true)
   if (!start || !end || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null
   return { start: start.toISOString(), end: end.toISOString() }
-}
-
-// Supabase returns at most 1,000 rows per request, so whole-range totals
-// page through the rows rather than trusting a single select.
-const PAGE = 1000
-const MAX_TOTAL_ROWS = 50_000
-async function fetchAllRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
-  const out: T[] = []
-  for (let start = 0; start < MAX_TOTAL_ROWS; start += PAGE) {
-    const { data, error } = await page(start, start + PAGE - 1)
-    if (error) throw new Error(error.message)
-    out.push(...(data ?? []))
-    if (!data || data.length < PAGE) break
-  }
-  return out
 }
 
 export async function GET(req: Request) {
@@ -131,6 +117,7 @@ export async function GET(req: Request) {
         .gte('created_at', range.start)
         .lte('created_at', range.end)
         .order('created_at')
+        .order('id')
         .range(a, b)),
       // Every walk-in sale in the range, for the totals. The list above is
       // capped; the totals must not be, or a long range silently drops its
@@ -143,6 +130,7 @@ export async function GET(req: Request) {
         .gte('created_at', range.start)
         .lte('created_at', range.end)
         .order('created_at')
+        .order('id')
         .range(a, b)),
     ])
   } catch (e) {

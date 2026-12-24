@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
 import { createServiceClient } from '@/lib/supabase/server'
 import { buildHtml, type SalesReportBody, type ShopRow } from '@/lib/sales-report-email'
 
@@ -125,91 +126,97 @@ export async function GET(req: NextRequest) {
   const results: Record<string, string> = {}
 
   for (const sub of SUBSCRIBERS) {
-    const { day, hour } = localParts(now, sub.timeZone)
-    if (hour !== SEND_HOUR) {
-      results[sub.shopId] = `skipped — ${hour}:00 local, not ${SEND_HOUR}:00`
-      continue
+    // One shop's failure must not stop the other shops' reports.
+    try {
+      const { day, hour } = localParts(now, sub.timeZone)
+      if (hour !== SEND_HOUR) {
+        results[sub.shopId] = `skipped — ${hour}:00 local, not ${SEND_HOUR}:00`
+        continue
+      }
+
+      const { data: shop } = await svc
+        .from('dd_shops')
+        .select('id, name, address, city, state, zip, phone, owner_id')
+        .eq('id', sub.shopId)
+        .maybeSingle()
+      if (!shop) { results[sub.shopId] = 'shop not found'; continue }
+
+      const { data: owner } = await svc
+        .from('dd_users')
+        .select('email')
+        .eq('id', (shop as { owner_id: string }).owner_id)
+        .maybeSingle()
+      const email = (owner as { email?: string } | null)?.email
+      if (!email) { results[sub.shopId] = 'owner has no email on file'; continue }
+
+      const { from, to } = localDayRange(day, sub.timeZone)
+      // Paged for a very busy day (one select stops at 1,000 rows).
+      const rows = await fetchAllRows<OrderRow>((a, b) => svc
+        .from('dd_orders')
+        .select('total, subtotal, tax, tip, refund_amount, payment_method, status')
+        .eq('shop_id', sub.shopId)
+        .eq('order_type', 'pos_walkin')
+        .gte('created_at', from)
+        .lte('created_at', to)
+        .order('id')
+        .range(a, b))
+      if (rows.length === 0) {
+        // No email on a day with no sales. A shop that was closed does not need
+        // telling, and a run of zero-dollar reports is how a daily email stops
+        // being read on the day it matters.
+        results[sub.shopId] = 'skipped — no sales'
+        continue
+      }
+
+      const s = summarise(rows)
+      const body: SalesReportBody = {
+        email,
+        shopId: sub.shopId,
+        periodLabel: new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', {
+          weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+        }),
+        // No percentages: there is no prior period fetched here, and a change
+        // figure against nothing is the "+14486.9%" problem the register's
+        // report screen just had to have suppressed.
+        compareLabel: "Today's walk-in sales",
+        gross: s.gross,
+        net: s.net,
+        refunds: s.refunds,
+        count: s.count,
+        averageSale: s.averageSale,
+        cashTotal: s.cashTotal,
+        cardTotal: s.cardTotal,
+        grossChange: null,
+        netChange: null,
+        countChange: null,
+        avgChange: null,
+        cashChange: null,
+        cardChange: null,
+      }
+
+      const envFrom = process.env.RESEND_FROM_EMAIL ?? 'DonutDash <notifications@donutdash.app>'
+      const addressMatch = envFrom.match(/<([^>]+)>/)
+      const fromAddress = addressMatch ? addressMatch[1] : envFrom.trim()
+      const shopRow = shop as unknown as ShopRow
+      const fromDisplayName = shopRow.name.replace(/[<>"\r\n]/g, '').trim() || 'DonutDash'
+
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from: `${fromDisplayName} <${fromAddress}>`,
+          to: email,
+          subject: `Daily sales · ${shopRow.name} · ${body.periodLabel}`,
+          html: buildHtml(body, shopRow),
+        }),
+      })
+      results[sub.shopId] = res.ok
+        ? `sent to ${email} — ${s.count} sales, $${s.gross.toFixed(2)}`
+        : `send failed (${res.status})`
+      if (!res.ok) console.error('[daily-sales-report] Resend', res.status, await res.text().catch(() => ''))
+    } catch (e) {
+      results[sub.shopId] = `error — ${e instanceof Error ? e.message : String(e)}`
     }
-
-    const { data: shop } = await svc
-      .from('dd_shops')
-      .select('id, name, address, city, state, zip, phone, owner_id')
-      .eq('id', sub.shopId)
-      .maybeSingle()
-    if (!shop) { results[sub.shopId] = 'shop not found'; continue }
-
-    const { data: owner } = await svc
-      .from('dd_users')
-      .select('email')
-      .eq('id', (shop as { owner_id: string }).owner_id)
-      .maybeSingle()
-    const email = (owner as { email?: string } | null)?.email
-    if (!email) { results[sub.shopId] = 'owner has no email on file'; continue }
-
-    const { from, to } = localDayRange(day, sub.timeZone)
-    const { data: orders } = await svc
-      .from('dd_orders')
-      .select('total, subtotal, tax, tip, refund_amount, payment_method, status')
-      .eq('shop_id', sub.shopId)
-      .eq('order_type', 'pos_walkin')
-      .gte('created_at', from)
-      .lte('created_at', to)
-
-    const rows = (orders ?? []) as OrderRow[]
-    if (rows.length === 0) {
-      // No email on a day with no sales. A shop that was closed does not need
-      // telling, and a run of zero-dollar reports is how a daily email stops
-      // being read on the day it matters.
-      results[sub.shopId] = 'skipped — no sales'
-      continue
-    }
-
-    const s = summarise(rows)
-    const body: SalesReportBody = {
-      email,
-      shopId: sub.shopId,
-      periodLabel: new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', {
-        weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
-      }),
-      // No percentages: there is no prior period fetched here, and a change
-      // figure against nothing is the "+14486.9%" problem the register's
-      // report screen just had to have suppressed.
-      compareLabel: "Today's walk-in sales",
-      gross: s.gross,
-      net: s.net,
-      refunds: s.refunds,
-      count: s.count,
-      averageSale: s.averageSale,
-      cashTotal: s.cashTotal,
-      cardTotal: s.cardTotal,
-      grossChange: null,
-      netChange: null,
-      countChange: null,
-      avgChange: null,
-      cashChange: null,
-      cardChange: null,
-    }
-
-    const envFrom = process.env.RESEND_FROM_EMAIL ?? 'DonutDash <notifications@donutdash.app>'
-    const addressMatch = envFrom.match(/<([^>]+)>/)
-    const fromAddress = addressMatch ? addressMatch[1] : envFrom.trim()
-    const shopRow = shop as unknown as ShopRow
-    const fromDisplayName = shopRow.name.replace(/[<>"\r\n]/g, '').trim() || 'DonutDash'
-
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from: `${fromDisplayName} <${fromAddress}>`,
-        to: email,
-        subject: `Daily sales · ${shopRow.name} · ${body.periodLabel}`,
-        html: buildHtml(body, shopRow),
-      }),
-    })
-    results[sub.shopId] = res.ok
-      ? `sent to ${email} — ${s.count} sales, $${s.gross.toFixed(2)}`
-      : `send failed (${res.status})`
-    if (!res.ok) console.error('[daily-sales-report] Resend', res.status, await res.text().catch(() => ''))
   }
 
   return NextResponse.json({ ok: true, at: now.toISOString(), results })

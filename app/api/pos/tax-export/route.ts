@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
+import { DEFAULT_TIMEZONE, zonedYearRange } from '@/lib/timezone'
 import { timingSafeEqual } from 'crypto'
 
 // GET /api/pos/tax-export?shop_id=<uuid>&year=<yyyy>
@@ -89,36 +91,42 @@ const DELIVERY_FIELDS = [
  */
 async function platformExtract(year: string) {
   const svc = createServiceClient()
-  const from = `${year}-01-01`
-  const to = `${Number(year) + 1}-01-01`
+  // Tax year in Central time; every row, paged (one select stops at 1,000
+  // rows, so `.limit(5000)` silently returned the year's first 1,000).
+  const { start: from, end: to } = zonedYearRange(Number(year), DEFAULT_TIMEZONE)
 
-  const { data: orders, error } = await svc
-    .from('dd_orders')
-    .select(PLATFORM_FIELDS)
-    .gte('created_at', from)
-    .lt('created_at', to)
-    .order('created_at', { ascending: true })
-    .limit(5000)
-
-  if (error) {
-    console.error('[tax-export] platform orders failed', error.message)
+  let orders: unknown[]
+  try {
+    orders = await fetchAllRows<unknown>((a, b) => svc
+      .from('dd_orders')
+      .select(PLATFORM_FIELDS)
+      .gte('created_at', from)
+      .lt('created_at', to)
+      .order('created_at', { ascending: true })
+      .order('id')
+      .range(a, b))
+  } catch (e) {
+    console.error('[tax-export] platform orders failed', (e as Error).message)
     return NextResponse.json({ error: 'Could not read orders.' }, { status: 502 })
   }
 
-  const { data: deliveries, error: deliveryError } = await svc
-    .from('dd_deliveries')
-    .select(DELIVERY_FIELDS)
-    .gte('created_at', from)
-    .lt('created_at', to)
-    .limit(5000)
-
-  if (deliveryError) {
-    console.error('[tax-export] platform deliveries failed', deliveryError.message)
+  let deliveries: unknown[]
+  try {
+    deliveries = await fetchAllRows<unknown>((a, b) => svc
+      .from('dd_deliveries')
+      .select(DELIVERY_FIELDS)
+      .gte('created_at', from)
+      .lt('created_at', to)
+      .order('created_at', { ascending: true })
+      .order('id')
+      .range(a, b))
+  } catch (e) {
+    console.error('[tax-export] platform deliveries failed', (e as Error).message)
     return NextResponse.json({ error: 'Could not read deliveries.' }, { status: 502 })
   }
 
   return NextResponse.json(
-    { scope: 'platform', year, orders: orders ?? [], deliveries: deliveries ?? [] },
+    { scope: 'platform', year, orders, deliveries },
     { headers: { 'cache-control': 'no-store' } },
   )
 }
@@ -149,22 +157,26 @@ export async function GET(request: NextRequest) {
   }
 
   const svc = createServiceClient()
-  const { data, error } = await svc
-    .from('dd_orders')
-    .select(FIELDS)
-    .eq('shop_id', shopId)
-    .gte('created_at', `${year}-01-01`)
-    .lt('created_at', `${Number(year) + 1}-01-01`)
-    .order('created_at', { ascending: true })
-    .limit(5000)
-
-  if (error) {
-    console.error('[tax-export] query failed', error.message)
+  const { data: shopRow } = await svc.from('dd_shops').select('timezone').eq('id', shopId).maybeSingle()
+  const yr = zonedYearRange(Number(year), (shopRow?.timezone as string) || DEFAULT_TIMEZONE)
+  let data: unknown[]
+  try {
+    data = await fetchAllRows<unknown>((a, b) => svc
+      .from('dd_orders')
+      .select(FIELDS)
+      .eq('shop_id', shopId)
+      .gte('created_at', yr.start)
+      .lt('created_at', yr.end)
+      .order('created_at', { ascending: true })
+      .order('id')
+      .range(a, b))
+  } catch (e) {
+    console.error('[tax-export] query failed', (e as Error).message)
     return NextResponse.json({ error: 'Could not read orders.' }, { status: 502 })
   }
 
   return NextResponse.json(
-    { shopId, year, orders: data ?? [] },
+    { shopId, year, orders: data },
     { headers: { 'cache-control': 'no-store' } },
   )
 }
@@ -179,7 +191,7 @@ export async function POST(request: NextRequest) {
     .from('dd_shops')
     .select('id,name,city')
     .order('name', { ascending: true })
-    .limit(500)
+    .limit(1000)
 
   if (error) {
     return NextResponse.json({ error: 'Could not list shops.' }, { status: 502 })

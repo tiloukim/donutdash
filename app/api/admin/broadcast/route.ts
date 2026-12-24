@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { canAccessAdminPage } from '@/lib/admin-auth'
 import { sendSMS, sendEmail } from '@/lib/sms'
@@ -37,6 +38,15 @@ async function requireBroadcaster() {
   return { svc }
 }
 
+type Recipient = { email: string | null; phone: string | null; is_active: boolean | null }
+function usersIn(svc: ReturnType<typeof createServiceClient>, roles: string[]) {
+  return fetchAllRows<Recipient>((a, b) => svc.from('dd_users')
+    .select('email, phone, is_active')
+    .in('role', roles)
+    .order('id')
+    .range(a, b))
+}
+
 // GET — recipient counts so the UI can show how many will be reached
 export async function GET() {
   const gate = await requireBroadcaster()
@@ -44,8 +54,7 @@ export async function GET() {
   const { svc } = gate
 
   const tally = async (roles: string[]) => {
-    const { data } = await svc.from('dd_users').select('email, phone, is_active').in('role', roles)
-    const active = (data || []).filter(u => u.is_active !== false)
+    const active = (await usersIn(svc, roles)).filter(u => u.is_active !== false)
     return {
       total: active.length,
       email: active.filter(u => u.email).length,
@@ -102,10 +111,9 @@ export async function POST(req: NextRequest) {
   if (!message || !message.trim()) return NextResponse.json({ error: 'Message is required' }, { status: 400 })
   if (sendEmailCh && (!subject || !subject.trim())) return NextResponse.json({ error: 'Email subject is required' }, { status: 400 })
 
-  const { data: users } = await svc.from('dd_users')
-    .select('email, phone, is_active')
-    .in('role', rolesForGroups(selected))
-  const recipients = (users || []).filter(u => u.is_active !== false)
+  // Every recipient, paged: one select stops at 1,000 rows, so a
+  // broadcast to customers silently skipped everyone past the first 1,000.
+  const recipients = (await usersIn(svc, rolesForGroups(selected))).filter(u => u.is_active !== false)
 
   const result: { recipients: number; email?: { sent: number; failed: number }; sms?: { sent: number; failed: number } } = {
     recipients: recipients.length,

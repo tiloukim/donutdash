@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchAllRows, fetchInChunks } from '@/lib/supabase/fetch-all'
 import { createClient } from '@/lib/supabase/server'
 import { haversineDistance } from '@/lib/osrm'
 import { AVERAGE_PREP_TIME_MINUTES, AVERAGE_SPEED_MPH } from '@/lib/constants'
@@ -45,10 +46,13 @@ export async function GET(request: NextRequest) {
     let reviewStats: Record<string, { avg_rating: number; review_count: number }> = {}
     if (shopIds.length > 0) {
       try {
-        const { data: reviews } = await supabase
-          .from('dd_reviews')
-          .select('shop_id, shop_rating')
-          .in('shop_id', shopIds)
+        // Every review (paged, ids chunked) — a 1,000-row cut skewed ratings.
+        const reviews = await fetchInChunks<{ shop_id: string; shop_rating: number }, string>(shopIds, (ids) =>
+          fetchAllRows<{ shop_id: string; shop_rating: number }>((a, b) => supabase
+            .from('dd_reviews')
+            .select('id, shop_id, shop_rating')
+            .in('shop_id', ids)
+            .order('id').range(a, b)))
 
         if (reviews && reviews.length > 0) {
           const grouped: Record<string, number[]> = {}

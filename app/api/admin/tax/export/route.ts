@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { BASE_DELIVERY_PAY, PER_MILE_PAY, SHOP_COMMISSION_RATE, resolveCommissionRate } from '@/lib/constants'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
+import { DEFAULT_TIMEZONE, zonedMidnightUtc, zonedYearRange } from '@/lib/timezone'
 
 // Single-source recompute of stored driver_earnings — trust the stored value, only
 // recompute (with current constants, one-way mileage) when missing.
@@ -29,40 +31,65 @@ export async function GET(req: NextRequest) {
 
   const year = parseInt(req.nextUrl.searchParams.get('year') || String(new Date().getFullYear()))
   const type = req.nextUrl.searchParams.get('type') || '1099' // 1099, quarterly, annual, driver_payments, shop_payments
-  const yearStart = `${year}-01-01T00:00:00.000Z`
-  const yearEnd = `${year + 1}-01-01T00:00:00.000Z`
+  // Tax year, quarters and months run in Central time (the platform files
+  // in Texas), matching the on-screen Tax Center.
+  const TZ = DEFAULT_TIMEZONE
+  const { start: yearStart, end: yearEnd } = zonedYearRange(year, TZ)
+  const monthStart = (m0: number) => zonedMidnightUtc(year, m0 + 1, 1, TZ) // m0 may be 12 → next Jan
 
-  // Fetch all data
-  const [driversRes, deliveriesRes, ordersRes, payoutsRes, docsRes, shopsRes, shopOwnersRes] = await Promise.all([
-    svc.from('dd_users').select('id, name, email, phone, bank_account_holder, bank_routing_number, bank_account_number, created_at').eq('role', 'driver'),
-    svc.from('dd_deliveries')
+  // Fetch all data, every row set paged (one select stops at 1,000 rows).
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const all = <T = any>(build: (a: number, b: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>) =>
+    fetchAllRows<T>(build as (a: number, b: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>)
+  type OrderRow = { id: string; total: number; subtotal: number; delivery_fee: number; service_fee: number; tip: number; refund_amount: number | null; status: string; created_at: string; shop_id: string; commission_pct: number | null }
+  const [drivers, deliveries, rawOrders, payouts, w9Docs, shops, shopOwners] = await Promise.all([
+    all((a, b) => svc.from('dd_users').select('id, name, email, phone, bank_account_holder, bank_routing_number, bank_account_number, created_at').eq('role', 'driver').order('id').range(a, b)),
+    all((a, b) => svc.from('dd_deliveries')
       .select('id, driver_id, driver_earnings, base_pay, distance_miles, status, delivered_at, order:dd_orders(tip)')
       .eq('status', 'delivered')
       .gte('delivered_at', yearStart)
-      .lt('delivered_at', yearEnd),
-    svc.from('dd_orders')
-      .select('id, total, subtotal, delivery_fee, service_fee, tip, status, created_at, shop_id, commission_pct')
+      .lt('delivered_at', yearEnd)
+      .order('id').range(a, b)),
+    // Platform orders only. Walk-ins never pass through the platform — the
+    // shop takes the money at its own register — so counting them here
+    // inflated revenue and invented a commission on every walk-in sale.
+    all<OrderRow>((a, b) => svc.from('dd_orders')
+      .select('id, total, subtotal, delivery_fee, service_fee, tip, refund_amount, status, created_at, shop_id, commission_pct')
       .neq('status', 'cancelled')
+      .in('order_type', ['delivery', 'pickup'])
       .gte('created_at', yearStart)
-      .lt('created_at', yearEnd),
-    svc.from('dd_payout_requests')
+      .lt('created_at', yearEnd)
+      .order('id').range(a, b)),
+    all((a, b) => svc.from('dd_payout_requests')
       .select('id, user_id, amount, status, paid_at, payment_method, payment_info, created_at')
       .gte('created_at', yearStart)
-      .lt('created_at', yearEnd),
-    svc.from('dd_driver_documents')
-      .select('driver_id, doc_type, status')
-      .eq('doc_type', 'w9'),
-    svc.from('dd_shops').select('id, name, owner_id'),
-    svc.from('dd_users').select('id, name, email, phone, bank_account_holder, bank_routing_number, bank_account_number').eq('role', 'shop_owner'),
+      .lt('created_at', yearEnd)
+      .order('id').range(a, b)),
+    all((a, b) => svc.from('dd_driver_documents')
+      .select('id, driver_id, doc_type, status')
+      .eq('doc_type', 'w9')
+      .order('id').range(a, b)),
+    all((a, b) => svc.from('dd_shops').select('id, name, owner_id').order('id').range(a, b)),
+    all((a, b) => svc.from('dd_users').select('id, name, email, phone, bank_account_holder, bank_routing_number, bank_account_number').eq('role', 'shop_owner').order('id').range(a, b)),
   ])
+  /* eslint-enable @typescript-eslint/no-explicit-any */
 
-  const drivers = driversRes.data || []
-  const deliveries = deliveriesRes.data || []
-  const orders = ordersRes.data || []
-  const payouts = payoutsRes.data || []
-  const w9Docs = docsRes.data || []
-  const shops = shopsRes.data || []
-  const shopOwners = shopOwnersRes.data || []
+  // Net of refunds, the same way the on-screen Tax Center computes it: the
+  // refund is shared proportionally across subtotal, fees and tip, and the
+  // order's total drops by the refund. Without this the CSV reports money
+  // that was handed back.
+  const orders = rawOrders.map(o => {
+    const t = Number(o.total || 0), r = Number(o.refund_amount || 0)
+    const keep = r > 0 && t > 0 ? Math.max(0, 1 - Math.min(r / t, 1)) : 1
+    return {
+      ...o,
+      total: Math.max(0, t - (r > 0 ? r : 0)),
+      subtotal: Number(o.subtotal || 0) * keep,
+      delivery_fee: Number(o.delivery_fee || 0) * keep,
+      service_fee: Number(o.service_fee || 0) * keep,
+      tip: Number(o.tip || 0) * keep,
+    }
+  })
 
   const calcDriverEarnings = (driverId: string) =>
     deliveries.filter(d => d.driver_id === driverId).reduce((sum, d) => sum + deliveryEarnings(d), 0)
@@ -91,8 +118,8 @@ export async function GET(req: NextRequest) {
     let totalRev = 0, totalComm = 0, totalSF = 0, totalDF = 0, totalDP = 0, totalTips = 0, totalNet = 0, totalOrders = 0
 
     for (let q = 0; q < 4; q++) {
-      const qStart = new Date(year, q * 3, 1)
-      const qEnd = new Date(year, (q + 1) * 3, 1)
+      const qStart = monthStart(q * 3)
+      const qEnd = monthStart((q + 1) * 3)
       const qOrders = orders.filter(o => { const d = new Date(o.created_at); return d >= qStart && d < qEnd })
       const qDeliveries = deliveries.filter(d => { const dt = new Date(d.delivered_at); return dt >= qStart && dt < qEnd })
 
@@ -131,7 +158,7 @@ export async function GET(req: NextRequest) {
     const rows = [
       ['DonutDash Annual Profit & Loss Statement'],
       [`Tax Year ${year}`],
-      [`Generated: ${new Date().toLocaleDateString()}`],
+      [`Generated: ${new Date().toLocaleDateString('en-US', { timeZone: TZ })}`],
       [],
       ['REVENUE'],
       ['Total Customer Payments (Gross Revenue)', totalRevenue.toFixed(2)],
@@ -173,7 +200,7 @@ export async function GET(req: NextRequest) {
     for (const p of allPayouts) {
       const driver = drivers.find(d => d.id === p.user_id) || shopOwners.find(d => d.id === p.user_id)
       rows.push([
-        new Date(p.created_at).toLocaleDateString(),
+        new Date(p.created_at).toLocaleDateString('en-US', { timeZone: TZ }),
         driver?.name || 'Unknown',
         driver?.email || '',
         Number(p.amount).toFixed(2),
@@ -221,8 +248,8 @@ export async function GET(req: NextRequest) {
     const rows = [['Month', 'Revenue', 'Shop Commissions', 'Service Fees', 'Delivery Fees', 'Driver Pay', 'Tips', 'Net Income', 'Orders']]
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
     for (let m = 0; m < 12; m++) {
-      const mStart = new Date(year, m, 1)
-      const mEnd = new Date(year, m + 1, 1)
+      const mStart = monthStart(m)
+      const mEnd = monthStart(m + 1)
       const mOrders = orders.filter(o => { const d = new Date(o.created_at); return d >= mStart && d < mEnd })
       const mDeliveries = deliveries.filter(d => { const dt = new Date(d.delivered_at); return dt >= mStart && dt < mEnd })
 
@@ -242,7 +269,9 @@ export async function GET(req: NextRequest) {
 }
 
 function csvResponse(rows: string[][], filename: string) {
-  const csv = rows.map(row => row.map(cell => {
+  const csv = rows.map(row => row.map(raw => {
+    // A name like "=HYPERLINK(...)" would run as a formula in Excel/Sheets.
+    const cell = /^[=+\-@\t\r]/.test(raw ?? '') && !/^-?\d/.test(raw) ? `'${raw}` : (raw ?? '')
     if (cell.includes(',') || cell.includes('"') || cell.includes('\n')) {
       return `"${cell.replace(/"/g, '""')}"`
     }

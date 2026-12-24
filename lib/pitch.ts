@@ -8,6 +8,7 @@
 // defensible — there's exactly one place to change it).
 
 import { createServiceClient } from '@/lib/supabase/server'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
 
 export interface PitchAggregate {
   shop: {
@@ -66,12 +67,21 @@ export async function buildPitchForSlug(slug: string): Promise<PitchAggregate | 
 async function aggregate(shop: PitchAggregate['shop']): Promise<PitchAggregate> {
   const svc = createServiceClient()
   const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
-  const { data: events } = await svc
-    .from('dd_shop_engagement')
-    .select('kind, visitor_hash')
-    .eq('shop_id', shop.id)
-    .eq('was_unclaimed', true)
-    .gte('created_at', cutoff)
+  // Paged: impressions alone can pass 1,000 in a month. A read error falls
+  // back to zero counts (as before) so the public claim page still renders.
+  let events: { kind: string; visitor_hash: string | null }[] = []
+  try {
+    events = await fetchAllRows<{ kind: string; visitor_hash: string | null }>((a, b) => svc
+      .from('dd_shop_engagement')
+      .select('kind, visitor_hash')
+      .eq('shop_id', shop.id)
+      .eq('was_unclaimed', true)
+      .gte('created_at', cutoff)
+      .order('id')
+      .range(a, b))
+  } catch (e) {
+    console.error('[pitch] engagement read failed', shop.id, e instanceof Error ? e.message : e)
+  }
 
   const counts: PitchAggregate['counts'] = {
     search_impression: 0,

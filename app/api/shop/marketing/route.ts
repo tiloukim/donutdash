@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { resolveOwnerShop as getActiveShop } from '@/lib/shop-auth'
 
@@ -26,11 +27,12 @@ export async function GET() {
   if (!ctx) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const since = new Date(Date.now() - 30 * DAY).toISOString()
 
-  const [{ data: settings }, { data: sends }, { data: orders }] = await Promise.all([
+  const [{ data: settings }, sends, orders] = await Promise.all([
     ctx.svc.from('dd_marketing_settings').select('*').eq('shop_id', ctx.shop.id).maybeSingle(),
-    ctx.svc.from('dd_marketing_sends').select('user_id, campaign, sent_at').eq('shop_id', ctx.shop.id).gte('sent_at', since),
-    ctx.svc.from('dd_orders').select('customer_id, created_at').eq('shop_id', ctx.shop.id)
-      .in('order_type', ['delivery', 'pickup']).neq('status', 'cancelled').gte('created_at', since),
+    fetchAllRows<{ user_id: string; campaign: string; sent_at: string }>((a, b) => ctx.svc.from('dd_marketing_sends')
+      .select('user_id, campaign, sent_at').eq('shop_id', ctx.shop.id).gte('sent_at', since).order('id').range(a, b)),
+    fetchAllRows<{ customer_id: string | null; created_at: string }>((a, b) => ctx.svc.from('dd_orders').select('customer_id, created_at').eq('shop_id', ctx.shop.id)
+      .in('order_type', ['delivery', 'pickup']).neq('status', 'cancelled').gte('created_at', since).order('id').range(a, b)),
   ])
 
   const stats: Record<string, { sent: number; came_back: number }> = {}

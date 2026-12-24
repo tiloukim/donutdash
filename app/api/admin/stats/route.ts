@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { canAccessAdminPortal } from '@/lib/admin-auth'
 import { resolveCommissionRate } from '@/lib/constants'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
 
 export async function GET() {
   try {
@@ -13,28 +14,26 @@ export async function GET() {
     const { data: ddUser } = await svc.from('dd_users').select('*').eq('auth_id', user.id).single()
     if (!ddUser || !canAccessAdminPortal(ddUser.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-    // Fetch all stats in parallel
-    const [ordersRes, deliveriesRes, shopsRes, driversRes, usersRes] = await Promise.all([
-      svc.from('dd_orders').select('id, total, subtotal, delivery_fee, service_fee, tax, tip, status, commission_pct, order_type, refund_amount, promo_discount, akc_discount, discount_amount, cash_discount_amount'),
-      svc.from('dd_deliveries').select('id, driver_earnings, status'),
-      svc.from('dd_shops').select('id, is_active'),
-      svc.from('dd_users').select('id').eq('role', 'driver').eq('is_active', true),
-      svc.from('dd_users').select('id'),
+    // Fetch all stats in parallel. Each select returns at most 1,000 rows,
+    // so row sets are paged and head-counts are used where only the number
+    // matters. Platform-revenue metrics only count delivery + pickup
+    // orders: POS walk-ins (order_type='pos_walkin') never touch the
+    // platform — the shop collects payment directly — so they're filtered
+    // out in the query (they are also most of the rows).
+    type OrderRow = { id: string; total: number | null; subtotal: number | null; delivery_fee: number | null; service_fee: number | null; tax: number | null; tip: number | null; status: string; commission_pct: number | null; order_type: string; refund_amount: number | null; promo_discount: number | null; akc_discount: number | null; discount_amount: number | null; cash_discount_amount: number | null }
+    const [validOrders, deliveries, shops, driversRes, usersRes] = await Promise.all([
+      fetchAllRows<OrderRow>((a, b) => svc.from('dd_orders')
+        .select('id, total, subtotal, delivery_fee, service_fee, tax, tip, status, commission_pct, order_type, refund_amount, promo_discount, akc_discount, discount_amount, cash_discount_amount')
+        .neq('status', 'cancelled')
+        .in('order_type', ['delivery', 'pickup'])
+        .order('id').range(a, b)),
+      fetchAllRows<{ id: string; driver_earnings: number | null; status: string }>((a, b) => svc.from('dd_deliveries')
+        .select('id, driver_earnings, status').order('id').range(a, b)),
+      fetchAllRows<{ id: string; is_active: boolean }>((a, b) => svc.from('dd_shops')
+        .select('id, is_active').order('id').range(a, b)),
+      svc.from('dd_users').select('id', { count: 'exact', head: true }).eq('role', 'driver').eq('is_active', true),
+      svc.from('dd_users').select('id', { count: 'exact', head: true }),
     ])
-
-    const orders = ordersRes.data || []
-    const deliveries = deliveriesRes.data || []
-    const shops = shopsRes.data || []
-    const drivers = driversRes.data || []
-    const users = usersRes.data || []
-
-    // Platform-revenue metrics only count delivery + pickup orders.
-    // POS walk-ins (order_type='pos_walkin') never touch the platform —
-    // the shop collects payment directly — so they're irrelevant to
-    // commission/service-fee/delivery-fee totals.
-    const validOrders = orders.filter(o =>
-      o.status !== 'cancelled' && (o.order_type === 'delivery' || o.order_type === 'pickup')
-    )
 
     // Effective amounts after partial refunds. Same proportional
     // treatment as /api/shop/earnings + /api/admin/payouts.
@@ -61,7 +60,7 @@ export async function GET() {
     // Driver payouts from completed/active deliveries (not cancelled)
     const driverPayouts = deliveries
       .filter(d => d.status !== 'cancelled')
-      .reduce((sum, d) => sum + (d.driver_earnings || 0), 0)
+      .reduce((sum, d) => sum + Number(d.driver_earnings || 0), 0)
 
     // Promo codes / discounts are platform-funded: the shop still gets its full
     // subtotal-minus-commission and the driver their full pay, but the customer
@@ -107,8 +106,8 @@ export async function GET() {
       platformDiscounts,
       totalOrders: validOrders.length,
       activeShops: shops.filter(s => s.is_active).length,
-      activeDrivers: drivers.length,
-      totalUsers: users.length,
+      activeDrivers: driversRes.count ?? 0,
+      totalUsers: usersRes.count ?? 0,
     })
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

@@ -197,3 +197,16 @@ export const SHOP_BUSY_THRESHOLD = 3      // Active orders per shop to mark as b
 // ETA estimation
 export const AVERAGE_PREP_TIME_MINUTES = 15  // Average time for shop to prepare order
 export const AVERAGE_SPEED_MPH = 25          // Average driving speed in city
+
+// Sales tax still owed on an order after any refund. A refund is shared
+// proportionally across the order (as everywhere else in the accounting),
+// so a $2 refund on a $20 order keeps 90% of its tax — it does not wipe
+// the whole tax, and a full refund leaves none.
+export function taxAfterRefund(o: { tax?: number | null; total?: number | null; refund_amount?: number | null }): number {
+  const tax = Number(o.tax || 0)
+  const total = Number(o.total || 0)
+  const refund = Number(o.refund_amount || 0)
+  if (refund <= 0) return tax
+  if (total <= 0) return 0
+  return Math.max(0, tax * (1 - Math.min(refund / total, 1)))
+}
