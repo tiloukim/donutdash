@@ -1,4 +1,6 @@
 import { BASE_DELIVERY_PAY, PER_MILE_PAY, resolveCommissionRate, isDriverPayoutExcluded, SHOP_PAYABLE_ORDER_FILTER } from '@/lib/constants'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
+import { capDriverBatchAmounts } from '@/lib/driver-balance'
 
 /**
  * The Mon–Sun window the weekly payout batch covers, and what it will pay.
@@ -53,24 +55,30 @@ export async function computeWeeklyPayouts(
   svc: any,
   window: PayoutWindow,
 ): Promise<PayoutTotals> {
-  const { data: orders } = await svc.from('dd_orders')
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- row shape as the select below
+  const orders = await fetchAllRows<any>((a, b) => svc.from('dd_orders')
     .select('id, subtotal, total, refund_amount, shop_id, tip, status, commission_pct')
     .or(SHOP_PAYABLE_ORDER_FILTER)
     .in('order_type', ['delivery', 'pickup'])
     .gte('created_at', window.weekStart.toISOString())
     .lte('created_at', window.weekEnd.toISOString())
+    .order('id').range(a, b))
 
-  const { data: deliveries } = await svc.from('dd_deliveries')
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- row shape as the select below
+  const deliveries = await fetchAllRows<any>((a, b) => svc.from('dd_deliveries')
     .select('id, order_id, driver_id, driver_earnings, base_pay, distance_miles, delivered_at, order:dd_orders(tip)')
     .eq('status', 'delivered')
     .gte('delivered_at', window.weekStart.toISOString())
     .lte('delivered_at', window.weekEnd.toISOString())
+    .order('id').range(a, b))
 
   // Only drivers: the shop-owner half of this lookup existed to drive the
   // shop payout exclusion, which no longer exists.
-  const { data: allUsers } = await svc.from('dd_users')
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- row shape as the select below
+  const allUsers = await fetchAllRows<any>((a, b) => svc.from('dd_users')
     .select('id, email, role')
     .eq('role', 'driver')
+    .order('id').range(a, b))
 
   const userMap = new Map<string, { id: string; email: string | null; role: string }>(
     (allUsers || []).map((u: any) => [u.id, u]),
@@ -94,6 +102,10 @@ export async function computeWeeklyPayouts(
     cur.tips += tip
     driverEarnings.set(del.driver_id, cur)
   }
+
+  // Same cap as the batch itself, so the funding reminder quotes what the
+  // batch will actually pay.
+  await capDriverBatchAmounts(svc, driverEarnings, window.weekEnd)
 
   const shopEarnings: PayoutTotals['shopEarnings'] = new Map()
   for (const order of orders || []) {

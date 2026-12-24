@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { resolveOwnerShop as getActiveShop } from '@/lib/shop-auth'
 
@@ -20,30 +21,33 @@ export async function GET() {
   // pattern fetched EVERY dispute in the system (across all shops) and
   // post-filtered, which both wasted bandwidth and risked cross-shop
   // PII leakage if any future logging dumped the raw response.
-  const { data: shopOrders } = await svc
-    .from('dd_orders')
-    .select('id')
-    .eq('shop_id', shop.id)
-  const shopOrderIds = (shopOrders || []).map((o: { id: string }) => o.id)
-
-  if (shopOrderIds.length === 0) {
-    return NextResponse.json({ disputes: [] })
+  //
+  // Filtered through an inner join on the order's shop rather than
+  // `.in('order_id', every order id of the shop)`: a POS shop has
+  // thousands of orders, which both stopped at 1,000 and overflowed the
+  // request URL.
+  let disputes: unknown[] = []
+  let error: { message: string } | null = null
+  try {
+    disputes = await fetchAllRows<unknown>((a, b) => svc
+      .from('dd_disputes')
+      .select(`
+        *,
+        customer:dd_users!customer_id(name, email, phone),
+        order:dd_orders!order_id!inner(id, shop_id, subtotal, total, delivery_address, created_at, status,
+          items:dd_order_items(name, quantity, price),
+          delivery:dd_deliveries(delivery_photo_url)
+        )
+      `)
+      .eq('order.shop_id', shop.id)
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(a, b))
+  } catch (e) {
+    error = { message: (e as Error).message }
   }
-
-  const { data: disputes, error } = await svc
-    .from('dd_disputes')
-    .select(`
-      *,
-      customer:dd_users!customer_id(name, email, phone),
-      order:dd_orders!order_id(id, subtotal, total, delivery_address, created_at, status,
-        items:dd_order_items(name, quantity, price),
-        delivery:dd_deliveries(delivery_photo_url)
-      )
-    `)
-    .in('order_id', shopOrderIds)
-    .order('created_at', { ascending: false })
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  return NextResponse.json({ disputes: disputes || [] })
+  return NextResponse.json({ disputes })
 }

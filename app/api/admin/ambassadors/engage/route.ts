@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
 import { ambassadorAdmin } from '@/lib/ambassador/server'
 
 export const dynamic = 'force-dynamic'
@@ -28,8 +29,9 @@ export async function GET() {
   const ids = (challenges.data ?? []).map((c) => c.id)
   const winners: Record<string, number> = {}
   if (ids.length) {
-    const { data } = await ctx.svc.from('dd_commission_ledger').select('metadata').eq('kind', 'challenge_bonus').neq('status', 'reversed')
-    for (const r of data ?? []) {
+    const data = await fetchAllRows<{ metadata: unknown }>((a, b) => ctx.svc.from('dd_commission_ledger').select('id, metadata')
+      .eq('kind', 'challenge_bonus').neq('status', 'reversed').order('id').range(a, b))
+    for (const r of data) {
       const cid = String((r.metadata as { challenge_id?: string })?.challenge_id ?? '')
       winners[cid] = (winners[cid] ?? 0) + 1
     }

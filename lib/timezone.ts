@@ -31,3 +31,55 @@ export function timeZoneForState(state?: string | null): string {
   if (!state) return DEFAULT_TIMEZONE
   return STATE_TZ[state.trim().toUpperCase()] || DEFAULT_TIMEZONE
 }
+
+// ---- Calendar math in a shop's own timezone ----------------------------
+// Servers run in UTC. `new Date().setHours(0)` / `getMonth()` / a bare
+// `'2026-12-31T23:59:59'` there mean UTC, which for a Central shop puts
+// every sale after ~6pm on the NEXT day (and New Year's Eve evening into
+// next year). Reports must bucket by the shop's local calendar instead.
+
+/** Local calendar fields of an instant in `tz`. weekday: 0 = Sunday. */
+const FORMATTERS = new Map<string, Intl.DateTimeFormat>()
+function formatterFor(tz: string) {
+  let f = FORMATTERS.get(tz)
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz, hourCycle: 'h23', weekday: 'short',
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    })
+    FORMATTERS.set(tz, f)
+  }
+  return f
+}
+
+export function zonedParts(at: Date | string, tz: string = DEFAULT_TIMEZONE) {
+  const d = typeof at === 'string' ? new Date(at) : at
+  const p = formatterFor(tz).formatToParts(d)
+  const get = (t: string) => p.find(x => x.type === t)?.value ?? ''
+  const year = Number(get('year')), month = Number(get('month')), day = Number(get('day'))
+  return {
+    year, month, day, // month is 1-12
+    hour: Number(get('hour')), minute: Number(get('minute')), second: Number(get('second')),
+    weekday: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday')),
+    ymd: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+  }
+}
+
+/** The UTC instant of local midnight starting y-m-d (month 1-12; overflow
+ *  such as month 13 or day 0 rolls over like Date.UTC) in `tz`. DST-safe. */
+export function zonedMidnightUtc(y: number, m: number, d: number, tz: string = DEFAULT_TIMEZONE): Date {
+  const guess = Date.UTC(y, m - 1, d)
+  // Offset of tz at an instant = (its wall clock read as UTC) - instant.
+  const offsetAt = (ms: number) => {
+    const z = zonedParts(new Date(ms), tz)
+    return Date.UTC(z.year, z.month - 1, z.day, z.hour, z.minute, z.second) - ms
+  }
+  let t = guess - offsetAt(guess)
+  t = guess - offsetAt(t) // second pass settles DST-change days
+  return new Date(t)
+}
+
+/** [start, end) of a local calendar year, as ISO strings for .gte/.lt. */
+export function zonedYearRange(year: number, tz: string = DEFAULT_TIMEZONE) {
+  return { start: zonedMidnightUtc(year, 1, 1, tz).toISOString(), end: zonedMidnightUtc(year + 1, 1, 1, tz).toISOString() }
+}

@@ -11,6 +11,8 @@ interface Owed {
     driver_paid_via_instant: number
     tax_owed: number
     tax_year: number
+    tax_collected?: number
+    tax_moved?: number
     shop_owed: number
   }
   net_position: {
@@ -88,9 +90,9 @@ export default function OwedPage() {
           icon="🚗"
         />
         <StatCard
-          label={`Owed to TX Comptroller (${data.obligations.tax_year})`}
+          label="Sales tax not yet set aside"
           value={fmt(data.obligations.tax_owed)}
-          sub="Tax collected YTD, untracked remittance"
+          sub="Collected − moved to the tax account"
           color="#0EA5E9"
           icon="🧾"
         />
@@ -110,9 +112,11 @@ export default function OwedPage() {
 
       {/* Tax detail */}
       <Card title="🧾 Tax owed to TX Comptroller">
-        <Row label={`Tax collected ${data.obligations.tax_year} YTD`} value={fmt(data.obligations.tax_owed)} bold color="#0EA5E9" />
+        <Row label="Sales tax collected (all time, net of refunds)" value={fmt(data.obligations.tax_collected ?? data.obligations.tax_owed)} />
+        <Row label="Moved to the tax account" value={`−${fmt(data.obligations.tax_moved ?? 0)}`} color="#10B981" />
+        <Row label="Still to set aside" value={fmt(data.obligations.tax_owed)} bold color="#0EA5E9" />
         <div style={{ marginTop: 12, padding: 12, background: '#FEF3C7', borderRadius: 8, fontSize: 13, color: '#92400E', lineHeight: 1.5 }}>
-          ⚠️ <strong>No remittance tracking exists yet.</strong> This number assumes $0 has been remitted to TX Comptroller this year. If you&apos;ve made quarterly payments, subtract them mentally. A proper remittance log table would fix this.{' '}
+          Transfers to the tax account are subtracted; payments made to the TX Comptroller outside the Tax Center are not tracked here.{' '}
           <Link href="/admin/tax" style={{ color: '#92400E', textDecoration: 'underline' }}>View tax center →</Link>
         </div>
       </Card>

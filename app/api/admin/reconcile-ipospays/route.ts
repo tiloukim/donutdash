@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -135,16 +136,25 @@ export async function POST(req: NextRequest) {
   // format is unknown and parsing it wrongly would silently narrow the
   // comparison, which is the one failure mode that makes a reconciliation
   // report lie in the reassuring direction.
-  const { data: orders, error } = await a.svc
-    .from('dd_orders')
-    .select('short_code, created_at, total, card_auth_code, card_ref_number, card_last4, payment_method')
-    .like('payment_method', 'card%')
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  // Paged: platform card sales passed 1,000 long ago, and a single select
+  // made every older genuine sale show as "unmatched".
+  type CardOrder = { short_code: string; created_at: string; total: number; card_auth_code: string | null; card_ref_number: string | null; card_last4: string | null; payment_method: string }
+  let orders: CardOrder[]
+  try {
+    orders = await fetchAllRows<CardOrder>((from, to) => a.svc
+      .from('dd_orders')
+      .select('short_code, created_at, total, card_auth_code, card_ref_number, card_last4, payment_method')
+      .like('payment_method', 'card%')
+      .order('id')
+      .range(from, to))
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+  }
 
-  const byRef = new Map<string, typeof orders[number]>()
-  const byAuth = new Map<string, typeof orders[number]>()
-  const byAmountLast4 = new Map<string, typeof orders[number][]>()
-  for (const o of orders ?? []) {
+  const byRef = new Map<string, CardOrder>()
+  const byAuth = new Map<string, CardOrder>()
+  const byAmountLast4 = new Map<string, CardOrder[]>()
+  for (const o of orders) {
     const ref = digits(o.card_ref_number ?? '')
     if (ref) byRef.set(ref, o)
     const auth = (o.card_auth_code ?? '').trim().toUpperCase()

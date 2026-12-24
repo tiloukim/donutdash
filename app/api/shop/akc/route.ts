@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
+import { DEFAULT_TIMEZONE, zonedMidnightUtc, zonedParts } from '@/lib/timezone'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { AKC_PER_DOLLAR } from '@/lib/akc'
 import { marketUsdPer1000 } from '@/lib/akc-chain'
@@ -19,7 +21,9 @@ export async function GET() {
   if (!ddUser || (ddUser.role !== 'shop_owner' && ddUser.role !== 'admin'))
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()
+  // Month starts at midnight Central (the server runs in UTC).
+  const z = zonedParts(new Date(), DEFAULT_TIMEZONE)
+  const monthStart = zonedMidnightUtc(z.year, z.month, 1, DEFAULT_TIMEZONE).toISOString()
   const [{ data: account }, { data: settings }, { data: history }, { data: shopRows }, market] = await Promise.all([
     svc.from('dd_akc_accounts').select('balance').eq('customer_id', ddUser.id).maybeSingle(),
     svc.from('dd_akc_settings').select('shop_earn_per_order').eq('id', true).maybeSingle(),
@@ -29,10 +33,13 @@ export async function GET() {
       .neq('amount', 0)
       .order('created_at', { ascending: false })
       .limit(30),
-    svc.from('dd_akc_ledger')
-      .select('amount, created_at, transaction_type')
+    // Every reward row (one per completed order), paged — a single select
+    // stopped at 1,000 and, unordered, could also drop this month's rows.
+    fetchAllRows<{ amount: number; created_at: string; transaction_type: string }>((a, b) => svc.from('dd_akc_ledger')
+      .select('id, amount, created_at, transaction_type')
       .eq('customer_id', ddUser.id)
-      .in('transaction_type', ['SHOP_EARN', 'SHOP_REVERSAL']),
+      .in('transaction_type', ['SHOP_EARN', 'SHOP_REVERSAL'])
+      .order('id').range(a, b)).then((data) => ({ data })),
     marketUsdPer1000(),
   ])
 

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { sendSMS, sendEmail } from '@/lib/sms'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
+import { taxAfterRefund } from '@/lib/constants'
 
 // Weekly nudge (Sunday night) to set aside the sales tax that hasn't been moved
 // to the tax account yet. Reminder only — the owner taps Transfer in the Tax
@@ -13,16 +15,18 @@ export async function GET(req: NextRequest) {
   }
   const svc = createServiceClient()
 
-  // Sales tax collected on delivery-service orders (skip refunded), minus what's
+  // Sales tax collected on delivery-service orders (net of refunds), minus what's
   // already been transferred = what still needs to be set aside.
-  const { data: orders } = await svc.from('dd_orders')
-    .select('tax, refund_amount')
+  // All-time sums: paged, since one select stops at 1,000 rows.
+  const orders = await fetchAllRows<{ tax: number | null; total: number | null; refund_amount: number | null }>((a, b) => svc.from('dd_orders')
+    .select('id, tax, total, refund_amount')
     .neq('status', 'cancelled')
     .in('order_type', ['delivery', 'pickup'])
-  const collected = (orders || []).reduce((s, o) => s + (Number(o.refund_amount) > 0 ? 0 : (Number(o.tax) || 0)), 0)
+    .order('id').range(a, b))
+  const collected = orders.reduce((s, o) => s + taxAfterRefund(o), 0)
 
-  const { data: xfers } = await svc.from('dd_tax_transfers').select('amount')
-  const transferred = (xfers || []).reduce((s, t) => s + Number(t.amount || 0), 0)
+  const xfers = await fetchAllRows<{ amount: number | null }>((a, b) => svc.from('dd_tax_transfers').select('id, amount').order('id').range(a, b))
+  const transferred = xfers.reduce((s, t) => s + Number(t.amount || 0), 0)
 
   const remaining = Math.round((collected - transferred) * 100) / 100
   if (remaining < MIN_REMAINING) return NextResponse.json({ skipped: true, remaining })
@@ -42,11 +46,15 @@ export async function GET(req: NextRequest) {
     </div>
   </div>`
 
+  // Awaited: a serverless function may be frozen as soon as it responds,
+  // so un-awaited sends can silently never go out.
   let notified = 0
+  const sends: Promise<unknown>[] = []
   for (const a of admins || []) {
-    if (a.phone) sendSMS(a.phone as string, sms).catch(() => {})
-    if (a.email) sendEmail(a.email as string, `Set aside ${amt} in sales tax`, html).catch(() => {})
+    if (a.phone) sends.push(sendSMS(a.phone as string, sms))
+    if (a.email) sends.push(sendEmail(a.email as string, `Set aside ${amt} in sales tax`, html))
     notified++
   }
+  await Promise.allSettled(sends)
   return NextResponse.json({ remaining, notified })
 }

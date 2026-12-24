@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
+import { DEFAULT_TIMEZONE, zonedMidnightUtc, zonedParts } from '@/lib/timezone'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { canAccessAdminPortal } from '@/lib/admin-auth'
 import { DROP_COLUMNS } from '@/lib/surprise-boxes'
@@ -39,25 +41,32 @@ export async function GET(req: NextRequest) {
   ])
 
   // Totals cover the month so far; reservations cover the chosen days.
-  const monthStart = new Date()
-  monthStart.setDate(1)
-  monthStart.setHours(0, 0, 0, 0)
+  // Today / week (Monday) / month start at midnight Central, not UTC.
+  const z = zonedParts(new Date(), DEFAULT_TIMEZONE)
+  const dayStart = zonedMidnightUtc(z.year, z.month, z.day, DEFAULT_TIMEZONE)
+  const weekStart = zonedMidnightUtc(z.year, z.month, z.day - ((z.weekday + 6) % 7), DEFAULT_TIMEZONE)
+  const monthStart = zonedMidnightUtc(z.year, z.month, 1, DEFAULT_TIMEZONE)
   const since = new Date(Math.min(monthStart.getTime(), Date.now() - days * 24 * 60 * 60 * 1000)).toISOString()
-  let oq = svc
-    .from('dd_orders')
-    .select('id, short_code, shop_id, surprise_drop_id, status, customer_name, customer_phone, subtotal, service_fee, tax, total, refund_amount, created_at, updated_at, dd_order_items(quantity), surprise_drop:dd_surprise_drops(pickup_start, pickup_end)')
-    .not('surprise_drop_id', 'is', null)
-    .neq('status', 'pending')
-    .gte('created_at', since)
-    .order('created_at', { ascending: false })
-    .limit(2000)
-  if (shopFilter) oq = oq.eq('shop_id', shopFilter)
-  const { data: orders, error } = await oq
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  // Paged: these feed what each shop is owed, so they must not stop at 1,000.
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  let orders: any[]
+  try {
+    orders = await fetchAllRows<any>((a, b) => {
+      let oq = svc
+        .from('dd_orders')
+        .select('id, short_code, shop_id, surprise_drop_id, status, customer_name, customer_phone, subtotal, service_fee, tax, total, refund_amount, created_at, updated_at, dd_order_items(quantity), surprise_drop:dd_surprise_drops(pickup_start, pickup_end)')
+        .not('surprise_drop_id', 'is', null)
+        .neq('status', 'pending')
+        .gte('created_at', since)
+      if (shopFilter) oq = oq.eq('shop_id', shopFilter)
+      return oq.order('created_at', { ascending: false }).order('id').range(a, b)
+    })
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+  }
+  /* eslint-enable @typescript-eslint/no-explicit-any */
 
   const now = Date.now()
-  const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0)
-  const weekStart = new Date(dayStart); weekStart.setDate(dayStart.getDate() - ((dayStart.getDay() + 6) % 7))
   const periods = { today: dayStart.getTime(), week: weekStart.getTime(), month: monthStart.getTime() }
   const totals = Object.fromEntries(Object.entries(periods).map(([k, from]) => {
     const inP = (orders || []).filter((o) => new Date(o.created_at).getTime() >= from)

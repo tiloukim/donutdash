@@ -1,10 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { toCsv } from '@/lib/ambassador/core'
 import { ambassadorAdmin } from '@/lib/ambassador/server'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
+import { DEFAULT_TIMEZONE, zonedMidnightUtc, zonedYearRange } from '@/lib/timezone'
 
 export const dynamic = 'force-dynamic'
 
-const MAX_ROWS = 20000
+// Every query below is paged: PostgREST returns at most 1,000 rows per
+// request whatever .limit() asks for, so a single select would silently
+// cut a year's ledger (and its 1099 totals) short.
+type Paged<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+async function allRows<T>(page: (a: number, b: number) => unknown): Promise<{ data: T[]; error: string | null }> {
+  try {
+    return { data: await fetchAllRows<T>(page as (a: number, b: number) => Paged<T>), error: null }
+  } catch (e) {
+    return { data: [], error: (e as Error).message }
+  }
+}
 
 // Form 1099-NEC reporting threshold for payments made in a calendar year.
 // $600 through 2025; raised to $2,000 for payments made from 2026 on.
@@ -29,18 +41,24 @@ export async function GET(req: NextRequest) {
   const rawType = sp.get('type')
   const type = rawType === 'payouts' || rawType === '1099' || rawType === 'sheet' ? rawType : 'earnings'
   const year = /^\d{4}$/.test(sp.get('year') ?? '') ? Number(sp.get('year')) : new Date().getFullYear() - 1
-  const from = /^\d{4}-\d{2}-\d{2}$/.test(sp.get('from') ?? '') ? `${sp.get('from')}T00:00:00-06:00` : null
-  const to = /^\d{4}-\d{2}-\d{2}$/.test(sp.get('to') ?? '') ? `${sp.get('to')}T23:59:59.999-06:00` : null
+  // Days are Central calendar days, DST included (a fixed -06:00 was an
+  // hour off all summer). `to` is exclusive: midnight starting the next day.
+  const ymd = (v: string | null) => (/^\d{4}-\d{2}-\d{2}$/.test(v ?? '') ? (v as string).split('-').map(Number) : null)
+  const f = ymd(sp.get('from')), t = ymd(sp.get('to'))
+  const from = f ? zonedMidnightUtc(f[0], f[1], f[2], DEFAULT_TIMEZONE).toISOString() : null
+  const toExcl = t ? zonedMidnightUtc(t[0], t[1], t[2] + 1, DEFAULT_TIMEZONE).toISOString() : null
 
   let csv: string
   if (type === 'earnings') {
-    let q = ctx.svc.from('dd_commission_ledger')
-      .select('id, created_at, available_at, kind, amount_cents, status, description, order_id, shop_id, payout_id, reversed_at, reversal_reason, ambassador:dd_ambassadors(name, email)')
-      .order('created_at').limit(MAX_ROWS)
-    if (from) q = q.gte('created_at', from)
-    if (to) q = q.lte('created_at', to)
-    const { data, error } = await q
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    type Row = { id: string; created_at: string; available_at: string | null; kind: string; amount_cents: number; status: string; description: string | null; order_id: string | null; shop_id: string | null; payout_id: string | null; reversed_at: string | null; reversal_reason: string | null; ambassador: unknown }
+    const { data, error } = await allRows<Row>((a, b) => {
+      let q = ctx.svc.from('dd_commission_ledger')
+        .select('id, created_at, available_at, kind, amount_cents, status, description, order_id, shop_id, payout_id, reversed_at, reversal_reason, ambassador:dd_ambassadors(name, email)')
+      if (from) q = q.gte('created_at', from)
+      if (toExcl) q = q.lt('created_at', toExcl)
+      return q.order('created_at').order('id').range(a, b)
+    })
+    if (error) return NextResponse.json({ error }, { status: 500 })
     csv = toCsv(
       ['entry_id', 'created_at', 'available_at', 'ambassador', 'ambassador_email', 'kind', 'status', 'amount_usd', 'amount_cents', 'description', 'order_id', 'shop_id', 'payout_id', 'reversed_at', 'reversal_reason'],
       (data ?? []).map((r) => {
@@ -48,10 +66,11 @@ export async function GET(req: NextRequest) {
         return [r.id, r.created_at, r.available_at, a?.name, a?.email, r.kind, r.status, (Number(r.amount_cents) / 100).toFixed(2), Number(r.amount_cents), r.description, r.order_id, r.shop_id, r.payout_id, r.reversed_at, r.reversal_reason]
       }))
   } else if (type === 'sheet') {
-    const { data, error } = await ctx.svc.from('dd_ambassador_payouts')
+    type Row = { id: string; created_at: string; method: string; amount_cents: number; entry_count: number; ambassador: unknown }
+    const { data, error } = await allRows<Row>((a, b) => ctx.svc.from('dd_ambassador_payouts')
       .select('id, created_at, method, amount_cents, entry_count, ambassador:dd_ambassadors(name, email, payout_method, payout_details)')
-      .eq('status', 'approved').order('created_at').limit(MAX_ROWS)
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+      .eq('status', 'approved').order('created_at').order('id').range(a, b))
+    if (error) return NextResponse.json({ error }, { status: 500 })
     csv = toCsv(
       ['payout_id', 'created_at', 'ambassador', 'email', 'method', 'send_to', 'amount_usd', 'amount_cents', 'entries', 'note'],
       (data ?? []).map((r) => {
@@ -60,13 +79,14 @@ export async function GET(req: NextRequest) {
           `DonutDash ambassador payout ${r.id.slice(0, 8)}`]
       }))
   } else if (type === '1099') {
-    const { data, error } = await ctx.svc.from('dd_ambassador_payouts')
-      .select('ambassador_id, amount_cents, ambassador:dd_ambassadors(name, email, user:dd_users!dd_ambassadors_user_id_fkey(w9_legal_name, w9_business_name, w9_address, w9_city, w9_state, w9_zip, w9_tax_id_type, w9_submitted_at))')
+    const yr = zonedYearRange(year, DEFAULT_TIMEZONE)
+    const { data, error } = await allRows<{ ambassador_id: string; amount_cents: number; ambassador: unknown }>((a, b) => ctx.svc.from('dd_ambassador_payouts')
+      .select('id, ambassador_id, amount_cents, ambassador:dd_ambassadors(name, email, user:dd_users!dd_ambassadors_user_id_fkey(w9_legal_name, w9_business_name, w9_address, w9_city, w9_state, w9_zip, w9_tax_id_type, w9_submitted_at))')
       .eq('status', 'paid')
-      .gte('paid_at', `${year}-01-01T00:00:00-06:00`)
-      .lt('paid_at', `${year + 1}-01-01T00:00:00-06:00`)
-      .limit(MAX_ROWS)
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+      .gte('paid_at', yr.start)
+      .lt('paid_at', yr.end)
+      .order('id').range(a, b))
+    if (error) return NextResponse.json({ error }, { status: 500 })
     type W9 = { w9_legal_name: string | null; w9_business_name: string | null; w9_address: string | null; w9_city: string | null; w9_state: string | null; w9_zip: string | null; w9_tax_id_type: string | null; w9_submitted_at: string | null }
     const totals = new Map<string, { cents: number; count: number; a: { name: string; email: string; user: W9 | null } | null }>()
     for (const r of data ?? []) {
@@ -83,13 +103,15 @@ export async function GET(req: NextRequest) {
           u?.w9_submitted_at ? 'ON FILE' : 'MISSING', t.count, (t.cents / 100).toFixed(2), t.cents, t.cents >= threshold ? 'YES' : 'NO']
       }))
   } else {
-    let q = ctx.svc.from('dd_ambassador_payouts')
-      .select('id, created_at, paid_at, cancelled_at, status, method, reference, amount_cents, entry_count, notes, ambassador:dd_ambassadors(name, email)')
-      .order('created_at').limit(MAX_ROWS)
-    if (from) q = q.gte('created_at', from)
-    if (to) q = q.lte('created_at', to)
-    const { data, error } = await q
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    type Row = { id: string; created_at: string; paid_at: string | null; cancelled_at: string | null; status: string; method: string; reference: string | null; amount_cents: number; entry_count: number; notes: string | null; ambassador: unknown }
+    const { data, error } = await allRows<Row>((a, b) => {
+      let q = ctx.svc.from('dd_ambassador_payouts')
+        .select('id, created_at, paid_at, cancelled_at, status, method, reference, amount_cents, entry_count, notes, ambassador:dd_ambassadors(name, email)')
+      if (from) q = q.gte('created_at', from)
+      if (toExcl) q = q.lt('created_at', toExcl)
+      return q.order('created_at').order('id').range(a, b)
+    })
+    if (error) return NextResponse.json({ error }, { status: 500 })
     csv = toCsv(
       ['payout_id', 'created_at', 'paid_at', 'cancelled_at', 'ambassador', 'ambassador_email', 'status', 'method', 'reference', 'amount_usd', 'amount_cents', 'entries', 'notes'],
       (data ?? []).map((r) => {

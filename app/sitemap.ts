@@ -1,4 +1,5 @@
 import { MetadataRoute } from 'next'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
 import { createServiceClient } from '@/lib/supabase/server'
 import { servedTowns, townSlug } from '@/lib/nearby-towns'
 
@@ -108,12 +109,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   let cityPages: MetadataRoute.Sitemap = []
   try {
     const supabase = createServiceClient()
-    const { data: shops } = await supabase
+    // Paged: seeded unclaimed shops can number in the thousands, and a
+    // 1,000-row cut could drop claimed shops from the sitemap.
+    const shops = await fetchAllRows<{ slug: string | null; created_at: string | null; is_claimed: boolean | null; city: string | null; state: string | null; lat: number | null; lng: number | null; delivery_radius_miles: number | null }>((a, b) => supabase
       .from('dd_shops')
       .select('slug, created_at, is_claimed, city, state, lat, lng, delivery_radius_miles')
       .eq('is_active', true)
+      .order('id')
+      .range(a, b))
 
-    if (shops) {
+    if (shops.length) {
       const live = shops.filter((shop) => shop.slug && shop.is_claimed !== false)
       shopPages = live.map((shop) => ({
         url: `${baseUrl}/shops/${shop.slug}`,

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchAllRows, fetchInChunks } from '@/lib/supabase/fetch-all'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { canAccessAdminPortal } from '@/lib/admin-auth'
 
@@ -15,20 +16,32 @@ export async function GET() {
     if (!ddUser || !canAccessAdminPortal(ddUser.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
     // Get all drivers
-    const { data: drivers, error } = await svc
-      .from('dd_users')
-      .select('*')
-      .eq('role', 'driver')
-      .order('created_at', { ascending: false })
-
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    // Paged everywhere: one select stops at 1,000 rows, and driver ids go
+    // in the URL of the follow-up queries, so those are chunked.
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    let drivers: any[]
+    try {
+      drivers = await fetchAllRows<any>((a, b) => svc
+        .from('dd_users')
+        .select('*')
+        .eq('role', 'driver')
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(a, b))
+    } catch (e) {
+      return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+    }
 
     // Get delivery stats for each driver
-    const driverIds = (drivers || []).map(d => d.id)
-    const { data: deliveries } = await svc
+    const driverIds: string[] = drivers.map(d => d.id)
+    const byDrivers = (build: (ids: string[], a: number, b: number) => any) =>
+      fetchInChunks<any, string>(driverIds, (ids) => fetchAllRows<any>((a, b) => build(ids, a, b)))
+    const deliveries = await byDrivers((ids, a, b) => svc
       .from('dd_deliveries')
-      .select('driver_id, status, driver_earnings')
-      .in('driver_id', driverIds.length > 0 ? driverIds : ['__none__'])
+      .select('id, driver_id, status, driver_earnings')
+      .in('driver_id', ids)
+      .eq('status', 'delivered')
+      .order('id').range(a, b))
 
     // Aggregate stats
     const statsMap: Record<string, { deliveryCount: number; totalEarnings: number }> = {}
@@ -38,15 +51,16 @@ export async function GET() {
       }
       if (d.status === 'delivered') {
         statsMap[d.driver_id].deliveryCount++
-        statsMap[d.driver_id].totalEarnings += d.driver_earnings || 0
+        statsMap[d.driver_id].totalEarnings += Number(d.driver_earnings || 0)
       }
     }
 
     // Get online status from driver locations
-    const { data: locations } = await svc
+    const locations = await byDrivers((ids, a, b) => svc
       .from('dd_driver_locations')
       .select('driver_id, is_online, lat, lng, updated_at')
-      .in('driver_id', driverIds.length > 0 ? driverIds : ['__none__'])
+      .in('driver_id', ids)
+      .order('driver_id').order('updated_at').range(a, b))
 
     const locationMap: Record<string, { is_online: boolean; lat: number; lng: number; updated_at: string }> = {}
     for (const loc of locations || []) {
@@ -56,13 +70,16 @@ export async function GET() {
     // Latest approved selfie per driver — used as a fallback avatar for drivers who
     // haven't uploaded a custom profile photo yet. Sorted desc so the first row per
     // driver_id is the most recent.
-    const { data: selfies } = await svc
+    const selfies = await byDrivers((ids, a, b) => svc
       .from('dd_driver_documents')
-      .select('driver_id, file_url, uploaded_at')
+      .select('id, driver_id, file_url, uploaded_at')
       .eq('doc_type', 'selfie')
       .eq('status', 'approved')
-      .in('driver_id', driverIds.length > 0 ? driverIds : ['__none__'])
+      .in('driver_id', ids)
       .order('uploaded_at', { ascending: false })
+      .order('id')
+      .range(a, b))
+    /* eslint-enable @typescript-eslint/no-explicit-any */
     const selfieMap: Record<string, string> = {}
     for (const s of selfies || []) {
       if (!selfieMap[s.driver_id] && s.file_url) selfieMap[s.driver_id] = s.file_url

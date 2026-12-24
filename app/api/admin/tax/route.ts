@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
-import { BASE_DELIVERY_PAY, PER_MILE_PAY, resolveCommissionRate } from '@/lib/constants'
+import { BASE_DELIVERY_PAY, PER_MILE_PAY, resolveCommissionRate, taxAfterRefund } from '@/lib/constants'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
+import { DEFAULT_TIMEZONE, zonedMidnightUtc, zonedParts, zonedYearRange } from '@/lib/timezone'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,61 +16,67 @@ export async function GET(req: NextRequest) {
   if (!ddUser || ddUser.role !== 'admin') return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const year = parseInt(req.nextUrl.searchParams.get('year') || String(new Date().getFullYear()))
-  const yearStart = `${year}-01-01T00:00:00.000Z`
-  const yearEnd = `${year + 1}-01-01T00:00:00.000Z`
+  // The platform files in Texas: the tax year (and its quarters, weeks and
+  // months below) runs midnight to midnight Central, not UTC — otherwise
+  // New Year's Eve evening sales land in the next year.
+  const TZ = DEFAULT_TIMEZONE
+  const { start: yearStart, end: yearEnd } = zonedYearRange(year, TZ)
 
-  // Fetch all data in parallel
-  const [driversRes, deliveriesRes, ordersRes, payoutsRes, docsRes, shopsRes, shopDocsRes, salesTaxRes] = await Promise.all([
-    svc.from('dd_users').select('id, name, email, phone, created_at, w9_legal_name, w9_address, w9_city, w9_state, w9_zip, w9_tax_id_type, w9_tax_id, w9_submitted_at').eq('role', 'driver'),
-    svc.from('dd_deliveries')
+  // Fetch all data in parallel. Every row set is paged: a single select
+  // stops at 1,000 rows, and these feed 1099s and sales-tax remittance.
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const all = <T = any>(build: (a: number, b: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>) =>
+    fetchAllRows<T>(build as (a: number, b: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>)
+  const [drivers, deliveries, orders, payouts, w9Docs, shops, shopW9Docs, taxRowsRaw] = await Promise.all([
+    all((a, b) => svc.from('dd_users').select('id, name, email, phone, created_at, w9_legal_name, w9_address, w9_city, w9_state, w9_zip, w9_tax_id_type, w9_tax_id, w9_submitted_at').eq('role', 'driver').order('id').range(a, b)),
+    all((a, b) => svc.from('dd_deliveries')
       .select('id, driver_id, driver_earnings, base_pay, distance_miles, status, delivered_at, order:dd_orders(tip)')
       .eq('status', 'delivered')
       .gte('delivered_at', yearStart)
-      .lt('delivered_at', yearEnd),
-    svc.from('dd_orders')
+      .lt('delivered_at', yearEnd)
+      .order('id').range(a, b)),
+    all<{ id: string; total: number | null; subtotal: number | null; delivery_fee: number | null; service_fee: number | null; tip: number | null; refund_amount: number | null; status: string; created_at: string; shop_id: string; commission_pct: number | null }>((a, b) => svc.from('dd_orders')
       .select('id, total, subtotal, delivery_fee, service_fee, tip, refund_amount, status, created_at, shop_id, commission_pct')
       .neq('status', 'cancelled')
       .in('order_type', ['delivery', 'pickup'])
       .gte('created_at', yearStart)
-      .lt('created_at', yearEnd),
-    svc.from('dd_payout_requests')
+      .lt('created_at', yearEnd)
+      .order('id').range(a, b)),
+    all((a, b) => svc.from('dd_payout_requests')
       .select('id, user_id, amount, status, paid_at')
       .eq('status', 'paid')
       .gte('paid_at', yearStart)
-      .lt('paid_at', yearEnd),
-    svc.from('dd_driver_documents')
+      .lt('paid_at', yearEnd)
+      .order('id').range(a, b)),
+    all((a, b) => svc.from('dd_driver_documents')
       .select('driver_id, doc_type, status')
-      .eq('doc_type', 'w9'),
-    svc.from('dd_shops')
-      .select('id, name, owner_id, owner:dd_users!owner_id(name, email, phone)'),
-    svc.from('dd_shop_documents')
+      .eq('doc_type', 'w9')
+      .order('id').range(a, b)),
+    all((a, b) => svc.from('dd_shops')
+      .select('id, name, owner_id, owner:dd_users!owner_id(name, email, phone)')
+      .order('id').range(a, b)),
+    all((a, b) => svc.from('dd_shop_documents')
       .select('shop_id, doc_type, status')
-      .eq('doc_type', 'w9'),
+      .eq('doc_type', 'w9')
+      .order('id').range(a, b)),
     // All-time delivery-service sales tax (for the "set aside to remit" card).
-    svc.from('dd_orders')
-      .select('tax, refund_amount, created_at')
+    all<{ tax: number | null; total: number | null; refund_amount: number | null; created_at: string }>((a, b) => svc.from('dd_orders')
+      .select('id, tax, total, refund_amount, created_at')
       .neq('status', 'cancelled')
-      .in('order_type', ['delivery', 'pickup']),
+      .in('order_type', ['delivery', 'pickup'])
+      .order('id').range(a, b)),
   ])
-
-  const drivers = driversRes.data || []
-  const deliveries = deliveriesRes.data || []
-  const orders = ordersRes.data || []
-  const payouts = payoutsRes.data || []
-  const w9Docs = docsRes.data || []
-  const shops = shopsRes.data || []
-  const shopW9Docs = shopDocsRes.data || []
+  /* eslint-enable @typescript-eslint/no-explicit-any */
 
   // Sales tax collected on delivery-service orders — the amount to set aside and
-  // remit to the state. Excludes refunded orders (the tax was refunded too).
-  const nowD = new Date()
-  const monthStartIso = new Date(nowD.getFullYear(), nowD.getMonth(), 1).toISOString()
-  // Current week, starting Sunday (the natural "weekly batch" window).
-  const weekStart = new Date(nowD); weekStart.setHours(0, 0, 0, 0); weekStart.setDate(nowD.getDate() - nowD.getDay())
-  const weekStartIso = weekStart.toISOString()
-  const taxRows = (salesTaxRes.data || []) as Array<{ tax: number | null; refund_amount: number | null; created_at: string }>
+  // remit to the state, net of refunds (refunded share of the tax goes back too).
+  const nowZ = zonedParts(new Date(), TZ)
+  const monthStartIso = zonedMidnightUtc(nowZ.year, nowZ.month, 1, TZ).toISOString()
+  // Current week, starting Sunday Central (the natural "weekly batch" window).
+  const weekStartIso = zonedMidnightUtc(nowZ.year, nowZ.month, nowZ.day - nowZ.weekday, TZ).toISOString()
+  const taxRows = taxRowsRaw
   const taxSum = (rows: typeof taxRows) =>
-    Math.round(rows.reduce((s, o) => s + (Number(o.refund_amount) > 0 ? 0 : (Number(o.tax) || 0)), 0) * 100) / 100
+    Math.round(rows.reduce((s, o) => s + taxAfterRefund(o), 0) * 100) / 100
   const salesTaxToRemit = {
     thisWeek: taxSum(taxRows.filter(o => o.created_at >= weekStartIso)),
     thisMonth: taxSum(taxRows.filter(o => o.created_at >= monthStartIso)),
@@ -77,15 +85,16 @@ export async function GET(req: NextRequest) {
   }
 
   // Per-week ledger — one row per weekly batch (Sunday-start, Central time) with
-  // the tax collected to set aside. Refunded orders owe no tax and are skipped.
+  // the tax collected to set aside, net of refunds.
   const weekMap = new Map<string, { tax: number; orders: number }>()
   for (const o of taxRows) {
-    if (Number(o.refund_amount) > 0) continue
+    const owed = taxAfterRefund(o)
+    if (owed <= 0) continue
     const ymd = new Date(o.created_at).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }) // YYYY-MM-DD Central
     const wd = new Date(`${ymd}T12:00:00Z`); wd.setUTCDate(wd.getUTCDate() - wd.getUTCDay()) // back to Sunday
     const wk = wd.toISOString().slice(0, 10)
     const cur = weekMap.get(wk) || { tax: 0, orders: 0 }
-    cur.tax += Number(o.tax) || 0
+    cur.tax += owed
     cur.orders += 1
     weekMap.set(wk, cur)
   }
@@ -165,8 +174,8 @@ export async function GET(req: NextRequest) {
 
   // Quarterly breakdown
   const quarters = [0, 1, 2, 3].map(q => {
-    const qStart = new Date(year, q * 3, 1)
-    const qEnd = new Date(year, (q + 1) * 3, 1)
+    const qStart = zonedMidnightUtc(year, q * 3 + 1, 1, TZ)
+    const qEnd = zonedMidnightUtc(year, (q + 1) * 3 + 1, 1, TZ)
     const qOrders = orders.filter(o => {
       const d = new Date(o.created_at)
       return d >= qStart && d < qEnd

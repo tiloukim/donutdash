@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchAllRows, fetchInChunks } from '@/lib/supabase/fetch-all'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { canAccessAdminPortal } from '@/lib/admin-auth'
 
@@ -30,13 +31,15 @@ export async function GET(req: NextRequest) {
   const sinceISO = since.toISOString()
 
   // Fetch pageviews
-  const { data: views } = await svc.from('dd_pageviews')
+  // Paged: `.limit(10000)` still stopped at 1,000 rows, so every total on
+  // this page (views, sessions, devices, cities) was capped at 1,000.
+  type View = { path: string; city: string | null; region: string | null; country: string | null; latitude: number | null; longitude: number | null; shop_id: string | null; device_type: string | null; session_id: string | null; created_at: string }
+  const pageviews = await fetchAllRows<View>((a, b) => svc.from('dd_pageviews')
     .select('path, city, region, country, latitude, longitude, shop_id, device_type, session_id, created_at')
     .gte('created_at', sinceISO)
     .order('created_at', { ascending: false })
-    .limit(10000)
-
-  const pageviews = views || []
+    .order('id')
+    .range(a, b))
 
   // Total views & unique sessions
   const totalViews = pageviews.length
@@ -117,21 +120,27 @@ export async function GET(req: NextRequest) {
   const shopIds = Object.keys(shopViewMap)
   let topShopViews: { shopId: string; name: string; views: number; orders: number }[] = []
   if (shopIds.length > 0) {
-    const { data: shops } = await svc.from('dd_shops').select('id, name').in('id', shopIds)
-    const { data: shopOrders } = await svc.from('dd_orders')
-      .select('shop_id')
-      .in('shop_id', shopIds)
-      .gte('created_at', sinceISO)
-      .neq('status', 'cancelled')
+    const shops = await fetchInChunks<{ id: string; name: string }, string>(shopIds, (ids) =>
+      fetchAllRows<{ id: string; name: string }>((a, b) => svc.from('dd_shops').select('id, name').in('id', ids).order('id').range(a, b)))
+    // Online orders only: this compares site views to orders placed on the
+    // site, and walk-ins at the register never saw a page.
+    const shopOrders = await fetchInChunks<{ shop_id: string }, string>(shopIds, (ids) =>
+      fetchAllRows<{ shop_id: string }>((a, b) => svc.from('dd_orders')
+        .select('shop_id')
+        .in('shop_id', ids)
+        .in('order_type', ['delivery', 'pickup'])
+        .gte('created_at', sinceISO)
+        .neq('status', 'cancelled')
+        .order('id').range(a, b)))
 
     const orderCountMap: Record<string, number> = {}
-    shopOrders?.forEach(o => {
+    shopOrders.forEach(o => {
       orderCountMap[o.shop_id] = (orderCountMap[o.shop_id] || 0) + 1
     })
 
     topShopViews = shopIds.map(id => ({
       shopId: id,
-      name: shops?.find(s => s.id === id)?.name || 'Unknown',
+      name: shops.find(s => s.id === id)?.name || 'Unknown',
       views: shopViewMap[id],
       orders: orderCountMap[id] || 0,
     })).sort((a, b) => b.views - a.views).slice(0, 20)

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { checkRateLimit } from '@/lib/rate-limit'
-import { BASE_DELIVERY_PAY, PER_MILE_PAY } from '@/lib/constants'
+import { fetchAllRows } from '@/lib/supabase/fetch-all'
+import { deliveryEarnings, driverPaidOut } from '@/lib/driver-balance'
 
 // GET — fetch driver's payout requests
 export async function GET() {
@@ -45,27 +46,18 @@ export async function POST(req: NextRequest) {
   if (!payment_method) return NextResponse.json({ error: 'Payment method required' }, { status: 400 })
   if (!payment_info) return NextResponse.json({ error: 'Payment info required' }, { status: 400 })
 
-  // Check available balance
-  const { data: deliveries } = await svc.from('dd_deliveries')
-    .select('driver_earnings, base_pay, distance_miles, order:dd_orders(tip)')
+  // Check available balance. Every delivery is counted (paged — a busy
+  // driver passes 1,000), and BOTH payout paths are subtracted: instant
+  // requests and weekly batch items. Leaving out the batches let a driver
+  // request cash for money the weekly batch had already paid them.
+  const deliveries = await fetchAllRows<{ driver_earnings: number | null; base_pay: number | null; distance_miles: number | null; order: unknown }>((a, b) => svc.from('dd_deliveries')
+    .select('id, driver_earnings, base_pay, distance_miles, order:dd_orders(tip)')
     .eq('driver_id', ddUser.id)
     .eq('status', 'delivered')
+    .order('id').range(a, b) as unknown as PromiseLike<{ data: { driver_earnings: number | null; base_pay: number | null; distance_miles: number | null; order: unknown }[] | null; error: { message: string } | null }>)
+  const allTimeEarnings = deliveries.reduce((sum, d) => sum + deliveryEarnings(d), 0)
 
-  const allTimeEarnings = (deliveries || []).reduce((sum, d) => {
-    const stored = Number(d.driver_earnings) || 0
-    if (stored > 0) return sum + stored
-    const basePay = Number(d.base_pay) || BASE_DELIVERY_PAY
-    const tip = Number((d.order as any)?.tip) || 0
-    const distanceMiles = Number(d.distance_miles) || 0
-    return sum + Math.round((basePay + distanceMiles * PER_MILE_PAY + tip) * 100) / 100
-  }, 0)
-
-  const { data: existingPayouts } = await svc.from('dd_payout_requests')
-    .select('amount, status')
-    .eq('user_id', ddUser.id)
-    .in('status', ['pending', 'approved', 'paid'])
-
-  const totalPaidOut = (existingPayouts || []).reduce((sum, p) => sum + Number(p.amount), 0)
+  const { total: totalPaidOut } = await driverPaidOut(svc, ddUser.id)
   // Include referral credit. The earnings page surfaces this to the
   // driver; without adding it here, drivers see it but can never cash it.
   const referralCredit = Number(ddUser.referral_credit) || 0
