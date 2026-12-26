@@ -30,6 +30,16 @@ export async function cancelDeliveryForOrder(
     .neq('status', 'cancelled')
     .select('id, driver_id')
 
+  // Withdraw offers still waiting on a driver's screen, so nobody can accept
+  // a run that no longer exists.
+  const ids = (rows || []).map((r) => r.id)
+  if (ids.length) {
+    await svc.from('dd_delivery_offers')
+      .update({ status: 'expired' })
+      .in('delivery_id', ids)
+      .eq('status', 'pending')
+  }
+
   const cancelled = rows?.length ?? 0
   const notified: string[] = []
 
