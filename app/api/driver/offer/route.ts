@@ -237,6 +237,11 @@ export async function POST(req: NextRequest) {
     })
     .eq('id', offer.delivery_id)
     .is('driver_id', null)
+    // Only a delivery still waiting for a driver. The shop can cancel the
+    // order while the offer is on a driver's screen; cancelling leaves
+    // driver_id null, so without this the accept "won" a cancelled run and
+    // set it back to 'assigned'.
+    .eq('status', 'pending')
     .select('id')
 
   if (deliveryError) {
@@ -244,9 +249,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Failed to assign delivery' }, { status: 500 })
   }
   if (!assigned || assigned.length === 0) {
-    // Another driver grabbed it first — expire this offer, don't mark accepted.
+    // Taken by another driver, or cancelled while the offer was on screen.
     await svc.from('dd_delivery_offers').update({ status: 'expired' }).eq('id', offer_id)
-    return NextResponse.json({ error: 'This delivery was just taken by another driver.' }, { status: 409 })
+    return NextResponse.json({ error: 'This delivery is no longer available. It was taken by another driver or the order was cancelled.' }, { status: 409 })
   }
 
   // Won the race — mark the offer accepted.

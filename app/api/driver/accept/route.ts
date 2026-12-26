@@ -25,11 +25,15 @@ export async function POST(req: Request) {
     .update({ driver_id: ddUser.id, driver_name: ddUser.name ?? null, driver_phone: ddUser.phone ?? null, status: 'assigned' })
     .eq('id', delivery_id)
     .is('driver_id', null)
+    // A cancelled delivery has no driver either. Without this, accepting a
+    // run the shop had just cancelled flipped it back to 'assigned' on an
+    // order that was already refunded.
+    .eq('status', 'pending')
     .select()
     .single()
 
   if (error || !data) {
-    return NextResponse.json({ error: 'Delivery already taken by another driver' }, { status: 409 })
+    return NextResponse.json({ error: 'This delivery is no longer available. It was taken by another driver or the order was cancelled.' }, { status: 409 })
   }
 
   return NextResponse.json(data)

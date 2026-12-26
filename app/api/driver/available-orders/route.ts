@@ -92,11 +92,13 @@ export async function POST(req: NextRequest) {
     .update({ driver_id: ddUser.id, driver_name: ddUser.name ?? null, driver_phone: ddUser.phone ?? null, status: 'assigned' })
     .eq('id', delivery_id)
     .is('driver_id', null)
+    // Never claim a cancelled run: cancelling leaves driver_id null.
+    .eq('status', 'pending')
     .select('id')
 
   if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 500 })
   if (!updatedRows || updatedRows.length === 0) {
-    return NextResponse.json({ error: 'Already claimed by another driver' }, { status: 409 })
+    return NextResponse.json({ error: 'This delivery is no longer available. It was claimed by another driver or the order was cancelled.' }, { status: 409 })
   }
 
   // Guarantee earnings are set for the claimed delivery (this path never
