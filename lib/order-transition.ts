@@ -200,16 +200,25 @@ export async function applyOrderTransition({
     }
   }
 
-  // When shop cancels an accepted order, refund the customer + cancel delivery
-  if (status === 'cancelled' && (order.status === 'confirmed' || order.status === 'preparing' || order.status === 'ready_for_pickup')) {
+  // When the shop cancels an order, refund the customer + cancel delivery.
+  // Includes 'pending' — a shop rejecting an order it never accepted. The card
+  // is charged at checkout and an ASAP delivery dispatches a driver right
+  // away, so a rejected pending order already has both a payment and an
+  // assigned driver. Leaving pending out meant a rejection refunded nothing
+  // and left the delivery 'assigned', vanishing from the driver's app with
+  // no explanation. The register's cancel route already covered pending.
+  if (status === 'cancelled' && (order.status === 'pending' || order.status === 'confirmed' || order.status === 'preparing' || order.status === 'ready_for_pickup')) {
     // Cancel any active delivery (driver may still be assigned)
     await cancelDeliveryForOrder(order_id, { reason: cancellation_reason ?? null })
 
     // Refund the customer. Customer payments run through Square (single
     // platform location), so the platform absorbs the gross refund and
     // claws back from the shop's next payout via accounting.
-    if (order.payment_method === 'square') {
-      const refundCents = Math.round(Number(order.total) * 100)
+    // payment_id guards pending hosted-checkout orders the customer never
+    // paid: there is nothing to refund on those.
+    const refundable = Math.max(0, Number(order.total) - Number(order.refund_amount ?? 0))
+    if (order.payment_method === 'square' && order.payment_id && refundable > 0) {
+      const refundCents = Math.round(refundable * 100)
       const result = await refundSquareOrder({
         orderId: order_id,
         paymentId: order.payment_id,
@@ -221,7 +230,7 @@ export async function applyOrderTransition({
       })
       if (result.success) {
         await svc.from('dd_orders').update({
-          refund_amount: Number(order.total),
+          refund_amount: Number(order.refund_amount ?? 0) + refundable,
         }).eq('id', order_id)
       } else {
         console.error('Square refund failed for cancelled order', order_id, result.error)
