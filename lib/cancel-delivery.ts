@@ -22,13 +22,21 @@ export async function cancelDeliveryForOrder(
 
   // Only cancel work that hasn't been completed — a delivered order's row is
   // history, not something to retract.
-  const { data: rows } = await svc
+  // dd_deliveries has no updated_at column. Writing one made PostgREST reject
+  // the whole update, and the error was never checked, so from Sept 12 every
+  // order cancel left its delivery open: still offered to drivers, still
+  // acceptable, and no driver was ever told. Check the error from now on.
+  const { data: rows, error } = await svc
     .from('dd_deliveries')
-    .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+    .update({ status: 'cancelled' })
     .eq('order_id', orderId)
     .neq('status', 'delivered')
     .neq('status', 'cancelled')
     .select('id, driver_id')
+
+  if (error) {
+    console.error('[cancelDeliveryForOrder] failed to cancel delivery', orderId, error.message)
+  }
 
   // Withdraw offers still waiting on a driver's screen, so nobody can accept
   // a run that no longer exists.
