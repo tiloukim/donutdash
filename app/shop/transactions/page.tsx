@@ -198,6 +198,11 @@ export default function ShopTransactions() {
   const cardCount = (totals?.cardCount ?? 0) + (sqOn ? sq!.totals!.cardCount : 0)
   const onlineSales = online?.sales ?? 0
   const grandTotal = Math.round((walkinNet + onlineSales) * 100) / 100
+  // The comparison total, only when it belongs to the range on screen and
+  // both periods have both registers — the same rule the on-screen box uses.
+  const prevTotal = prev && prev.key === `${from}|${to}` && typeof prev.total === 'number'
+    && !(sq?.connected && (sq.error || !sq.totals))
+    ? prev.total : null
   const cashInDrawer = Math.round(
     ((totals?.cash ?? 0) + (sq?.connected ? sq.totals?.cash ?? 0 : 0)) * 100,
   ) / 100
@@ -565,6 +570,15 @@ export default function ShopTransactions() {
               {totals.refunds > 0 ? <tr><td style={ptLabel}>Refunds</td><td style={ptNum}>-{money(totals.refunds)}</td></tr> : null}
               <tr><td style={ptLabel}>Online — DonutDash delivery &amp; pickup ({online?.count ?? 0} orders, food sales after refunds)</td><td style={ptNum}>{money(onlineSales)}</td></tr>
               <tr><td style={{ ...ptLabel, fontWeight: 800 }}>Total sales (walk-in + online)</td><td style={{ ...ptNum, fontWeight: 800 }}>{money(grandTotal)}</td></tr>
+              {prevTotal !== null ? (
+                <>
+                  <tr><td style={ptLabel}>Total sales, {compareLabel(from, to)}</td><td style={ptNum}>{money(prevTotal)}</td></tr>
+                  <tr>
+                    <td style={ptLabel}>Change vs {compareLabel(from, to)}{to >= today ? ' (today not over yet)' : ''}</td>
+                    <td style={{ ...ptNum, fontWeight: 800 }}>{changeText(grandTotal, prevTotal)}</td>
+                  </tr>
+                </>
+              ) : null}
               <tr><td style={{ ...ptLabel, fontWeight: 800 }}>Expected in the bank</td><td style={{ ...ptNum, fontWeight: 800 }}>{money(ddDeposit + sqDeposit)}</td></tr>
               {cashInDrawer > 0 ? <tr><td style={ptLabel}>Cash stays in the drawer</td><td style={ptNum}>{money(cashInDrawer)}</td></tr> : null}
               {online && online.count > 0 ? <tr><td style={ptLabel}>Online — paid to you by DonutDash after commission</td><td style={ptNum}>{money(online.earnings)}</td></tr> : null}
@@ -766,6 +780,15 @@ function compareLabel(from: string, to: string) {
   return span <= 7 ? 'the same days last week' : `the ${span} days before`
 }
 
+/** "▲ +$131.54 (+16.2%)" — arrows as well as signs, so it reads on a
+ *  black-and-white printout where green and red don't survive. */
+function changeText(current: number, prev: number) {
+  const diff = Math.round((current - prev) * 100) / 100
+  const up = diff >= 0
+  const pct = prev > 0 ? ` (${up ? '+' : '−'}${(Math.abs(diff / prev) * 100).toFixed(1)}%)` : ''
+  return `${diff === 0 ? '±' : up ? '▲ +' : '▼ −'}${money(Math.abs(diff))}${pct}`
+}
+
 function Compare({ current, prev, label, partial, currentIncomplete }: {
   current: number; prev: number | 'unavailable' | null; label: string; partial: boolean; currentIncomplete: boolean
 }) {
@@ -776,15 +799,11 @@ function Compare({ current, prev, label, partial, currentIncomplete }: {
   }
   const diff = Math.round((current - prev) * 100) / 100
   const up = diff >= 0
-  const pct = prev > 0 ? Math.abs(diff / prev) * 100 : null
   const color = diff === 0 ? '#555' : up ? '#0F7B45' : '#B42318'
   return (
     <span style={box}>
       <span style={{ color: '#666', fontWeight: 600 }}>vs {label}: {money(prev)}</span>
-      <span style={{ color, fontWeight: 800, fontSize: 15 }}>
-        {diff === 0 ? '±' : up ? '▲ +' : '▼ −'}{money(Math.abs(diff))}
-        {pct !== null && ` (${up ? '+' : '−'}${pct.toFixed(1)}%)`}
-      </span>
+      <span style={{ color, fontWeight: 800, fontSize: 15 }}>{changeText(current, prev)}</span>
       {partial && <span style={{ color: '#999', fontSize: 11.5 }}>Today isn&apos;t over yet, so it will catch up.</span>}
     </span>
   )
