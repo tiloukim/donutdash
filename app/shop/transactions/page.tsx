@@ -90,7 +90,16 @@ export default function ShopTransactions() {
   const [truncated, setTruncated] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [openId, setOpenId] = useState<string | null>(null)
+  // Any number of sales open at once, so an owner can open the lot and read
+  // every basket without tapping each row.
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set())
+  const allOpen = sales.length > 0 && sales.every((s) => openIds.has(s.id))
+  const toggleOne = (id: string) => setOpenIds((prev) => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id); else next.add(id)
+    return next
+  })
+  const toggleAll = () => setOpenIds(allOpen ? new Set() : new Set(sales.map((s) => s.id)))
   // This shop's OWN Square, or nothing. There is no platform fallback: the
   // last version of this panel read DonutDash's account and showed every
   // shop the same online orders under a heading saying "your register".
@@ -403,18 +412,25 @@ export default function ShopTransactions() {
               <p style={{ margin: 0, color: '#666', fontSize: 14 }}>No POS sales {multiDay ? 'in this range' : 'on this day'}.</p>
             </div>
           ) : (
+            <>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '0 0 8px' }}>
+              <button onClick={toggleAll} style={{ background: 'none', border: 'none', color: '#E6007E', fontWeight: 700, fontSize: 13, cursor: 'pointer', padding: '4px 2px' }}>
+                {allOpen ? 'Collapse all ▲' : 'Expand all ▼'}
+              </button>
+            </div>
             <div style={{ ...card, overflow: 'hidden' }}>
               {sales.map((s, i) => (
                 <SaleRow
                   key={s.id}
                   sale={s}
                   first={i === 0}
-                  open={openId === s.id}
+                  open={openIds.has(s.id)}
                   multiDay={multiDay}
-                  onToggle={() => setOpenId(openId === s.id ? null : s.id)}
+                  onToggle={() => toggleOne(s.id)}
                 />
               ))}
             </div>
+            </>
           )}
         </>
       )}
