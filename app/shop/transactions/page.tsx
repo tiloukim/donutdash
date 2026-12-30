@@ -106,6 +106,11 @@ export default function ShopTransactions() {
   // last version of this panel read DonutDash's account and showed every
   // shop the same online orders under a heading saying "your register".
   const [sq, setSq] = useState<SquareState | null>(null)
+  // The same days a week earlier (or, past a week, the period just before),
+  // summed the same way as the grand total, for an up/down comparison.
+  // null while loading; 'unavailable' if either register couldn't be read,
+  // because a total missing one register would show a fake swing.
+  const [prev, setPrev] = useState<{ key: string; total: number | 'unavailable' } | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -133,6 +138,23 @@ export default function ShopTransactions() {
         .then((r) => r.json())
         .then((sqd: SquareState) => setSq(sqd))
         .catch(() => setSq({ connected: true, sales: [], totals: null, error: 'Could not reach Square.' }))
+
+      // The comparison period. Never allowed to fail the page either.
+      const back = spanDays(from, to) <= 7 ? 7 : spanDays(from, to)
+      const pf = shiftDay(from, -back)
+      const pt = shiftDay(to, -back)
+      const key = `${from}|${to}`
+      setPrev(null)
+      Promise.all([
+        fetch(`/api/shop/walkin-sales?from=${pf}&to=${pt}&tz_offset=${tz}&limit=1`).then((r) => r.ok ? r.json() : Promise.reject()),
+        fetch(`/api/shop/square-sales?from=${pf}&to=${pt}&tz_offset=${tz}`).then((r) => r.json()),
+      ])
+        .then(([w, q]: [{ totals?: Totals; online?: Online }, SquareState]) => {
+          if (q.connected && (q.error || !q.totals)) return setPrev({ key, total: 'unavailable' })
+          const total = (w.totals?.net ?? 0) + (q.connected ? q.totals!.net : 0) + (w.online?.sales ?? 0)
+          setPrev({ key, total: Math.round(total * 100) / 100 })
+        })
+        .catch(() => setPrev({ key, total: 'unavailable' }))
 
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load sales')
@@ -279,6 +301,15 @@ export default function ShopTransactions() {
         >
           🖨 Print {prettyRange(from, to)}
         </button>
+        {!loading && !error && totals && sq && (
+          <Compare
+            current={grandTotal}
+            prev={prev && prev.key === `${from}|${to}` ? prev.total : null}
+            label={compareLabel(from, to)}
+            partial={to >= today}
+            currentIncomplete={!!(sq.connected && (sq.error || !sq.totals))}
+          />
+        )}
       </div>
 
       {loading && <p style={{ color: '#666', fontSize: 14 }}>Loading…</p>}
@@ -719,6 +750,43 @@ function ListToggle({ open, count, onClick }: { open: boolean; count: number; on
     >
       {open ? 'Hide sales ▲' : `Show all ${count} sale${count === 1 ? '' : 's'} ▼`}
     </button>
+  )
+}
+
+/** What the comparison is against, in words an owner reads at a glance. */
+function compareLabel(from: string, to: string) {
+  const span = spanDays(from, to)
+  const back = span <= 7 ? 7 : span
+  const pf = shiftDay(from, -back)
+  const [y, m, d] = pf.split('-').map(Number)
+  const day = new Date(y, m - 1, d)
+  if (span === 1) {
+    return `last ${day.toLocaleDateString('en-US', { weekday: 'long' })}, ${day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+  }
+  return span <= 7 ? 'the same days last week' : `the ${span} days before`
+}
+
+function Compare({ current, prev, label, partial, currentIncomplete }: {
+  current: number; prev: number | 'unavailable' | null; label: string; partial: boolean; currentIncomplete: boolean
+}) {
+  const box: React.CSSProperties = { display: 'inline-flex', flexDirection: 'column', padding: '6px 12px', borderRadius: 10, border: '1px solid #EEE', background: '#FFF', fontSize: 13, lineHeight: 1.35 }
+  if (prev === null) return <span style={{ ...box, color: '#999' }}>Comparing with {label}…</span>
+  if (prev === 'unavailable' || currentIncomplete) {
+    return <span style={{ ...box, color: '#999' }}>Couldn&apos;t compare with {label}: a register didn&apos;t load.</span>
+  }
+  const diff = Math.round((current - prev) * 100) / 100
+  const up = diff >= 0
+  const pct = prev > 0 ? Math.abs(diff / prev) * 100 : null
+  const color = diff === 0 ? '#555' : up ? '#0F7B45' : '#B42318'
+  return (
+    <span style={box}>
+      <span style={{ color: '#666', fontWeight: 600 }}>vs {label}: {money(prev)}</span>
+      <span style={{ color, fontWeight: 800, fontSize: 15 }}>
+        {diff === 0 ? '±' : up ? '▲ +' : '▼ −'}{money(Math.abs(diff))}
+        {pct !== null && ` (${up ? '+' : '−'}${pct.toFixed(1)}%)`}
+      </span>
+      {partial && <span style={{ color: '#999', fontSize: 11.5 }}>Today isn&apos;t over yet, so it will catch up.</span>}
+    </span>
   )
 }
 
