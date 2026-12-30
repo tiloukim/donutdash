@@ -93,13 +93,15 @@ export default function ShopTransactions() {
   // Any number of sales open at once, so an owner can open the lot and read
   // every basket without tapping each row.
   const [openIds, setOpenIds] = useState<Set<string>>(new Set())
-  const allOpen = sales.length > 0 && sales.every((s) => openIds.has(s.id))
+  // The sale lists start hidden: the totals are what an owner checks first,
+  // and a busy day's list buries the Square section under it.
+  const [showDd, setShowDd] = useState(false)
+  const [showSq, setShowSq] = useState(false)
   const toggleOne = (id: string) => setOpenIds((prev) => {
     const next = new Set(prev)
     if (next.has(id)) next.delete(id); else next.add(id)
     return next
   })
-  const toggleAll = () => setOpenIds(allOpen ? new Set() : new Set(sales.map((s) => s.id)))
   // This shop's OWN Square, or nothing. There is no platform fallback: the
   // last version of this panel read DonutDash's account and showed every
   // shop the same online orders under a heading saying "your register".
@@ -413,12 +415,8 @@ export default function ShopTransactions() {
             </div>
           ) : (
             <>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '0 0 8px' }}>
-              <button onClick={toggleAll} style={{ background: 'none', border: 'none', color: '#E6007E', fontWeight: 700, fontSize: 13, cursor: 'pointer', padding: '4px 2px' }}>
-                {allOpen ? 'Collapse all ▲' : 'Expand all ▼'}
-              </button>
-            </div>
-            <div style={{ ...card, overflow: 'hidden' }}>
+            <ListToggle open={showDd} count={sales.length} onClick={() => setShowDd(!showDd)} />
+            {showDd && <div style={{ ...card, overflow: 'hidden' }}>
               {sales.map((s, i) => (
                 <SaleRow
                   key={s.id}
@@ -429,7 +427,7 @@ export default function ShopTransactions() {
                   onToggle={() => toggleOne(s.id)}
                 />
               ))}
-            </div>
+            </div>}
             </>
           )}
         </>
@@ -470,11 +468,16 @@ export default function ShopTransactions() {
                   <p style={{ margin: 0, color: '#666', fontSize: 14 }}>No Square sales {multiDay ? 'in this range' : 'on this day'}.</p>
                 </div>
               ) : (
-                <div style={{ ...card, overflow: 'hidden' }}>
-                  {sq.sales.map((s, i) => (
-                    <SquareRow key={s.id} sale={s} first={i === 0} multiDay={multiDay} />
-                  ))}
-                </div>
+                <>
+                  <ListToggle open={showSq} count={sq.sales.length} onClick={() => setShowSq(!showSq)} />
+                  {showSq && (
+                    <div style={{ ...card, overflow: 'hidden' }}>
+                      {sq.sales.map((s, i) => (
+                        <SquareRow key={s.id} sale={s} first={i === 0} multiDay={multiDay} />
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
             </>
           )}
@@ -700,6 +703,22 @@ function Stat({ label, value, negative, positive }: {
       <div style={{ fontSize: 11, color: '#777', fontWeight: 600 }}>{label}</div>
       <div style={{ fontSize: 17, fontWeight: 700, color }}>{value}</div>
     </div>
+  )
+}
+
+function ListToggle({ open, count, onClick }: { open: boolean; count: number; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      aria-expanded={open}
+      style={{
+        width: '100%', padding: '11px 14px', marginBottom: open ? 8 : 0, borderRadius: 12,
+        border: '1px solid #F3C6DD', background: '#FFF', color: '#E6007E',
+        fontWeight: 700, fontSize: 14, cursor: 'pointer',
+      }}
+    >
+      {open ? 'Hide sales ▲' : `Show all ${count} sale${count === 1 ? '' : 's'} ▼`}
+    </button>
   )
 }
 
